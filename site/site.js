@@ -4,17 +4,6 @@
   const ROLE = { pm: "Product manager", architect: "Software architect", backend: "Backend developer", frontend: "Frontend agent", qa: "QA tester", reviewer: "Code reviewer" };
   const STAGE = ["design", "building", "testing", "review", "done"];
 
-  // Phone tab bar: mark the section on screen.
-  const tabs = [...document.querySelectorAll(".tabbar a")];
-  const spy = () => {
-    let cur = null;
-    for (const a of tabs) if ($(a.hash).getBoundingClientRect().top < innerHeight * 0.45) cur = a;
-    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) cur = tabs.at(-1);
-    tabs.forEach((a) => a.setAttribute("aria-current", String(a === cur)));
-  };
-  addEventListener("scroll", spy, { passive: true });
-  spy();
-
   const box = $(".replay");
   if (!box) return;
   const events = await (await fetch("run.json")).json();

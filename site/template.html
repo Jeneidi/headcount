@@ -5,17 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Headcount | A software team of AI agents, and what each one is worth</title>
   <meta name="description" content="@@DESC@@">
-  <meta name="theme-color" content="#17110e">
-  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#F0926B">
+  <meta name="color-scheme" content="light">
   <link rel="canonical" href="https://headcount.mjeneidi.com/">
   <meta property="og:title" content="Headcount: a software team of AI agents, and what each one is worth">
   <meta property="og:description" content="@@DESC@@">
   <meta property="og:image" content="https://headcount.mjeneidi.com/social-preview.png">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2317110e'/%3E%3Cg transform='translate(9 9) scale(.72)'%3E%3Ccircle cx='17' cy='11' r='6.5' fill='%23cc785c'/%3E%3Ccircle cx='47' cy='11' r='6.5' fill='%23e59a7c'/%3E%3Cg fill='none' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 56V28C17 36 23 40 32 40' stroke='%23cc785c'/%3E%3Cpath d='M47 56V28C47 36 41 40 32 40' stroke='%23e59a7c'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
-  <link rel="preload" as="font" type="font/woff2" href="fonts/newsreader.woff2" crossorigin>
-  <link rel="preload" as="font" type="font/woff2" href="fonts/schibsted.woff2" crossorigin>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F0926B'/%3E%3Cg transform='translate(9 9) scale(.72)'%3E%3Ccircle cx='17' cy='11' r='6.5' fill='%23111'/%3E%3Ccircle cx='47' cy='11' r='6.5' fill='%23111'/%3E%3Cg fill='none' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 56V28C17 36 23 40 32 40' stroke='%23111'/%3E%3Cpath d='M47 56V28C47 36 41 40 32 40' stroke='%23111'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preload" as="font" type="font/woff2" href="fonts/archivo.woff2" crossorigin>
   <link rel="stylesheet" href="kit.css">
   <link rel="stylesheet" href="site.css">
 </head>
@@ -23,27 +22,113 @@
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="wrap header-row">
-      <a class="brand" href="#top"><svg class="glyph" viewBox="0 0 64 64" aria-hidden="true"><circle cx="17" cy="11" r="6.5" fill="#cc785c"/><circle cx="47" cy="11" r="6.5" fill="#e59a7c"/><g fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 56V28C17 36 23 40 32 40" stroke="#cc785c"/><path d="M47 56V28C47 36 41 40 32 40" stroke="#e59a7c"/></g></svg><span>Headcount</span></a>
+      <a class="brand" href="#top"><svg class="glyph" viewBox="0 0 64 64" aria-hidden="true"><circle cx="17" cy="11" r="6.5" fill="currentColor"/><circle cx="47" cy="11" r="6.5" fill="currentColor"/><g fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 56V28C17 36 23 40 32 40" stroke="currentColor"/><path d="M47 56V28C47 36 41 40 32 40" stroke="currentColor"/></g></svg><span>Headcount</span></a>
       <nav class="desk-nav" aria-label="Sections"><ul class="nav-links"><li><a href="#watch">Watch them</a></li><li><a href="#payroll">Payroll</a></li><li><a href="#app">The app</a></li><li><a href="#how">How it works</a></li><li><a href="#technical">Technical details</a></li></ul></nav>
       <div class="header-actions"><a class="text-link" href="https://github.com/Jeneidi/headcount" target="_blank" rel="noopener">GitHub</a></div>
     </div>
+    <nav class="mobile-nav" aria-label="Sections"><ul class="mobile-nav-links"><li><a href="#watch">Watch</a></li><li><a href="#payroll">Payroll</a></li><li><a href="#app">The app</a></li><li><a href="#how">How it works</a></li><li><a href="#technical">Details</a></li></ul></nav>
   </header>
 
   <main id="main" tabindex="-1">
     <section class="hero wrap" id="top" aria-labelledby="title">
-      <h1 id="title" class="display"><span class="line"><span>I hired a team of AI agents. </span></span><span class="line"><span>Then I checked who earns their pay.</span></span></h1>
+      <div class="hero-text">
+      <h1 id="title" class="display">Six AI agents. Who earns their pay?</h1>
       <p class="lead hero-sub">@@LEAD@@</p>
       <div class="hero-actions"><a class="btn btn-primary" href="#watch">Watch them work</a><a class="btn btn-ghost" href="#payroll">See the payroll</a></div>
-      <ul class="crew" aria-label="The team"><li class="mate" data-role="pm" style="--i:0"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>Product manager</span></li><li class="mate" data-role="architect" style="--i:1"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>Software architect</span></li><li class="mate" data-role="backend" style="--i:2"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>Backend developer</span></li><li class="mate" data-role="frontend" style="--i:3"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>Frontend agent</span></li><li class="mate" data-role="qa" style="--i:4"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>QA tester</span></li><li class="mate" data-role="reviewer" style="--i:5"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>Code reviewer</span></li></ul>
+      </div>
+<svg class="hero-scene scene" viewBox="46 44 820 596" aria-hidden="true">
+<polygon class="solid" points="436,92 462,70 462,640 436,640"/><polygon class="paper" points="436,92 462,70 860,70 860,92"/>
+<rect class="face thick" x="462" y="92" width="400" height="560"/>
+<rect class="paper" x="503" y="132" width="134" height="120"/><path class="thin" d="M503 152H637M551 152V252M594 152V252"/><rect class="solid" x="513" y="139" width="67" height="7"/><path class="mid" d="M559 166h23M602 166h23M513 166h21"/><path class="mid" d="M559 181h23M602 181h23M513 181h21"/><path class="mid" d="M559 196h23M602 196h23M513 196h21"/><path class="mid" d="M559 211h23M602 211h23M513 211h21"/>
+<rect class="solid" x="490" y="206" width="160" height="82"/><text class="rev" x="570" y="243" font-size="33">PRODUCT</text><text class="rev" x="570" y="274" font-size="33">MANAGER</text>
+<rect class="paper" x="685" y="120" width="134" height="120"/><path class="thin" d="M685 140H819M733 140V240M776 140V240"/><rect class="solid" x="695" y="127" width="67" height="7"/><path class="mid" d="M741 154h23M784 154h23M695 154h21"/><path class="mid" d="M741 169h23M784 169h23M695 169h21"/><path class="mid" d="M741 184h23M784 184h23M695 184h21"/><path class="mid" d="M741 199h23M784 199h23M695 199h21"/>
+<rect class="solid" x="672" y="206" width="160" height="82"/><text class="rev" x="752" y="243" font-size="33">SOFTWARE</text><text class="rev" x="752" y="274" font-size="33">ARCHITECT</text>
+<rect class="paper" x="503" y="286" width="134" height="120"/><path class="thin" d="M503 306H637M551 306V406M594 306V406"/><rect class="solid" x="513" y="293" width="67" height="7"/><path class="mid" d="M559 320h23M602 320h23M513 320h21"/><path class="mid" d="M559 335h23M602 335h23M513 335h21"/><path class="mid" d="M559 350h23M602 350h23M513 350h21"/><path class="mid" d="M559 365h23M602 365h23M513 365h21"/>
+<rect class="solid" x="490" y="372" width="160" height="82"/><text class="rev" x="570" y="409" font-size="33">BACKEND</text><text class="rev" x="570" y="440" font-size="33">DEVELOPER</text>
+<rect class="paper" x="685" y="298" width="134" height="120"/><path class="thin" d="M685 318H819M733 318V418M776 318V418"/><rect class="solid" x="695" y="305" width="67" height="7"/><path class="mid" d="M741 332h23M784 332h23M695 332h21"/><path class="mid" d="M741 347h23M784 347h23M695 347h21"/><path class="mid" d="M741 362h23M784 362h23M695 362h21"/><path class="mid" d="M741 377h23M784 377h23M695 377h21"/>
+<rect class="solid" x="672" y="372" width="160" height="82"/><text class="rev" x="752" y="409" font-size="33">FRONTEND</text><text class="rev" x="752" y="440" font-size="33">AGENT</text>
+<rect class="paper" x="503" y="452" width="134" height="120"/><path class="thin" d="M503 472H637M551 472V572M594 472V572"/><rect class="solid" x="513" y="459" width="67" height="7"/><path class="mid" d="M559 486h23M602 486h23M513 486h21"/><path class="mid" d="M559 501h23M602 501h23M513 501h21"/><path class="mid" d="M559 516h23M602 516h23M513 516h21"/><path class="mid" d="M559 531h23M602 531h23M513 531h21"/>
+<rect class="solid" x="490" y="538" width="160" height="82"/><text class="rev" x="570" y="575" font-size="33">QA</text><text class="rev" x="570" y="606" font-size="33">TESTER</text>
+<path class="thin" d="M685 528H819"/>
+<rect class="solid" x="672" y="538" width="160" height="82"/><text class="rev" x="752" y="575" font-size="33">CODE</text><text class="rev" x="752" y="606" font-size="33">REVIEWER</text>
+<polygon class="paper" points="52,84 90,52 392,52 354,84"/><polygon class="face" points="354,84 392,52 392,640 354,640"/><rect class="solid" x="50" y="82" width="306" height="560"/>
+<circle class="paper" cx="203" cy="232" r="124" stroke="none"/><circle cx="203" cy="232" r="113" class="mid"/>
+<path class="thick" d="M203.0 126.0L203.0 146.0"/>
+<path class="thin" d="M214.1 126.6L213.2 134.5"/>
+<path class="thin" d="M225.0 128.3L223.4 136.1"/>
+<path class="thin" d="M235.8 131.2L233.3 138.8"/>
+<path class="thin" d="M246.1 135.2L242.9 142.5"/>
+<path class="mid" d="M256.0 140.2L246.0 157.5"/>
+<path class="thin" d="M265.3 146.2L260.6 152.7"/>
+<path class="thin" d="M273.9 153.2L268.6 159.2"/>
+<path class="thin" d="M281.8 161.1L275.8 166.4"/>
+<path class="thin" d="M288.8 169.7L282.3 174.4"/>
+<path class="mid" d="M294.8 179.0L277.5 189.0"/>
+<path class="thin" d="M299.8 188.9L292.5 192.1"/>
+<path class="thin" d="M303.8 199.2L296.2 201.7"/>
+<path class="thin" d="M306.7 210.0L298.9 211.6"/>
+<path class="thin" d="M308.4 220.9L300.5 221.8"/>
+<path class="thick" d="M309.0 232.0L289.0 232.0"/>
+<path class="thin" d="M308.4 243.1L300.5 242.2"/>
+<path class="thin" d="M306.7 254.0L298.9 252.4"/>
+<path class="thin" d="M303.8 264.8L296.2 262.3"/>
+<path class="thin" d="M299.8 275.1L292.5 271.9"/>
+<path class="mid" d="M294.8 285.0L277.5 275.0"/>
+<path class="thin" d="M288.8 294.3L282.3 289.6"/>
+<path class="thin" d="M281.8 302.9L275.8 297.6"/>
+<path class="thin" d="M273.9 310.8L268.6 304.8"/>
+<path class="thin" d="M265.3 317.8L260.6 311.3"/>
+<path class="mid" d="M256.0 323.8L246.0 306.5"/>
+<path class="thin" d="M246.1 328.8L242.9 321.5"/>
+<path class="thin" d="M235.8 332.8L233.3 325.2"/>
+<path class="thin" d="M225.0 335.7L223.4 327.9"/>
+<path class="thin" d="M214.1 337.4L213.2 329.5"/>
+<path class="thick" d="M203.0 338.0L203.0 318.0"/>
+<path class="thin" d="M191.9 337.4L192.8 329.5"/>
+<path class="thin" d="M181.0 335.7L182.6 327.9"/>
+<path class="thin" d="M170.2 332.8L172.7 325.2"/>
+<path class="thin" d="M159.9 328.8L163.1 321.5"/>
+<path class="mid" d="M150.0 323.8L160.0 306.5"/>
+<path class="thin" d="M140.7 317.8L145.4 311.3"/>
+<path class="thin" d="M132.1 310.8L137.4 304.8"/>
+<path class="thin" d="M124.2 302.9L130.2 297.6"/>
+<path class="thin" d="M117.2 294.3L123.7 289.6"/>
+<path class="mid" d="M111.2 285.0L128.5 275.0"/>
+<path class="thin" d="M106.2 275.1L113.5 271.9"/>
+<path class="thin" d="M102.2 264.8L109.8 262.3"/>
+<path class="thin" d="M99.3 254.0L107.1 252.4"/>
+<path class="thin" d="M97.6 243.1L105.5 242.2"/>
+<path class="thick" d="M97.0 232.0L117.0 232.0"/>
+<path class="thin" d="M97.6 220.9L105.5 221.8"/>
+<path class="thin" d="M99.3 210.0L107.1 211.6"/>
+<path class="thin" d="M102.2 199.2L109.8 201.7"/>
+<path class="thin" d="M106.2 188.9L113.5 192.1"/>
+<path class="mid" d="M111.2 179.0L128.5 189.0"/>
+<path class="thin" d="M117.2 169.7L123.7 174.4"/>
+<path class="thin" d="M124.2 161.1L130.2 166.4"/>
+<path class="thin" d="M132.1 153.2L137.4 159.2"/>
+<path class="thin" d="M140.7 146.2L145.4 152.7"/>
+<path class="mid" d="M150.0 140.2L160.0 157.5"/>
+<path class="thin" d="M159.9 135.2L163.1 142.5"/>
+<path class="thin" d="M170.2 131.2L172.7 138.8"/>
+<path class="thin" d="M181.0 128.3L182.6 136.1"/>
+<path class="thin" d="M191.9 126.6L192.8 134.5"/>
+<path d="M221.0 231.7L145.0 232.9" stroke-width="15"/>
+<path d="M206.7 249.6L184.7 145.9" stroke-width="9"/>
+<circle class="solid" cx="203" cy="232" r="13"/>
+<rect class="paper" x="128" y="392" width="150" height="150"/><path class="thin" d="M128 412H278M182 412V542M230 412V542"/><rect class="solid" x="138" y="399" width="75" height="7"/><path class="mid" d="M191 426h26M239 426h26M138 426h24"/><path class="mid" d="M191 441h26M239 441h26M138 441h24"/><path class="mid" d="M191 456h26M239 456h26M138 456h24"/><path class="mid" d="M191 471h26M239 471h26M138 471h24"/><path class="mid" d="M191 486h26M239 486h26M138 486h24"/><path class="mid" d="M191 501h26M239 501h26M138 501h24"/><path class="mid" d="M191 516h26M239 516h26M138 516h24"/>
+<polygon class="face" points="84,500 322,500 340,528 66,528"/><rect class="face" x="66" y="528" width="274" height="66"/><rect class="solid" x="112" y="508" width="182" height="11"/>
+<text x="203" y="575" font-size="40">CLOCK IN</text>
+</svg>
     </section>
 
     <section class="section wrap" id="watch" aria-labelledby="watch-title">
       <h2 id="watch-title" class="h2">Watch them build a real app</h2>
-      <p class="prose" style="margin-top:1rem">This is the real record of one build, not an animation I wrote. They were asked for an app that helps renters get their deposit back. Tap any message to read all of it.</p>
+      <p class="prose">This is the real record of one build, not an animation I wrote. They were asked for an app that helps renters get their deposit back. Tap any message to read all of it.</p>
       <div class="replay">
         <ol class="stages"><li>Design</li><li>Build</li><li>Test</li><li>Review</li><li>Ship</li></ol>
         <div class="floor">
-          <ul class="desks" aria-label="Who is working"><li class="mate" data-role="pm" style="--i:0"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>Product manager</span><small></small></li><li class="mate" data-role="architect" style="--i:1"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>Software architect</span><small></small></li><li class="mate" data-role="backend" style="--i:2"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>Backend developer</span><small></small></li><li class="mate" data-role="frontend" style="--i:3"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>Frontend agent</span><small></small></li><li class="mate" data-role="qa" style="--i:4"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>QA tester</span><small></small></li><li class="mate" data-role="reviewer" style="--i:5"><svg viewBox="0 0 46 74" aria-hidden="true"><circle class="head" cx="23" cy="13" r="12"/><rect class="body" x="8" y="31" width="30" height="42" rx="15"/></svg><span>Code reviewer</span><small></small></li></ul>
+          <ul class="desks" aria-label="Who is working"><li class="mate" data-role="pm"><span>Product manager</span><small></small></li><li class="mate" data-role="architect"><span>Software architect</span><small></small></li><li class="mate" data-role="backend"><span>Backend developer</span><small></small></li><li class="mate" data-role="frontend"><span>Frontend agent</span><small></small></li><li class="mate" data-role="qa"><span>QA tester</span><small></small></li><li class="mate" data-role="reviewer"><span>Code reviewer</span><small></small></li></ul>
           <div class="feed" aria-label="What they said"></div>
         </div>
         <div class="bar"><button class="btn btn-primary" type="button">Play</button><input type="range" min="0" value="0" step="1" aria-label="Move through the build"><output></output></div>
@@ -61,7 +146,7 @@
         <div>
           @@APP@@
         </div>
-        <div class="phone"><img src="media/app.webp" width="780" height="1688" alt="@@APPALT@@" loading="lazy" decoding="async"></div>
+        <div class="shot"><img src="media/app.webp" width="780" height="1688" alt="@@APPALT@@" loading="lazy" decoding="async"></div>
       </div>
     </section>
 
@@ -93,12 +178,11 @@
   </main>
 
   <footer class="wrap site-footer">
-    <p class="footer-brand"><svg class="glyph" viewBox="0 0 64 64" aria-hidden="true"><circle cx="17" cy="11" r="6.5" fill="#cc785c"/><circle cx="47" cy="11" r="6.5" fill="#e59a7c"/><g fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 56V28C17 36 23 40 32 40" stroke="#cc785c"/><path d="M47 56V28C47 36 41 40 32 40" stroke="#e59a7c"/></g></svg> Headcount</p>
+    <p class="footer-brand"><svg class="glyph" viewBox="0 0 64 64" aria-hidden="true"><circle cx="17" cy="11" r="6.5" fill="currentColor"/><circle cx="47" cy="11" r="6.5" fill="currentColor"/><g fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 56V28C17 36 23 40 32 40" stroke="currentColor"/><path d="M47 56V28C47 36 41 40 32 40" stroke="currentColor"/></g></svg> Headcount</p>
     <ul><li><a href="https://github.com/Jeneidi/headcount" target="_blank" rel="noopener">GitHub</a></li><li><a href="https://mjeneidi.com" target="_blank" rel="noopener">mjeneidi.com</a></li></ul>
     <p>© 2026 Mohammad Jeneidi</p>
   </footer>
 
-  <nav class="tabbar" aria-label="Sections"><a href="#watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>Watch</a><a href="#payroll"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Payroll</a><a href="#app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>App</a><a href="#how"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.500"/></svg>How</a><a href="#technical"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>Details</a></nav>
   <dialog aria-label="Full message"><header><span></span><button class="btn btn-ghost" type="button">Close</button></header><pre></pre></dialog>
   <div class="toast-region" role="status" aria-live="polite"></div>
   <script src="kit.js"></script>

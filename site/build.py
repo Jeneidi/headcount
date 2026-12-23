@@ -34,7 +34,7 @@ def payroll() -> str:
           <div class="pay-row">
             <div><b>{HIRES[arm]}</b><small>adds {100 * r["cost"][0]:.1f} cents per app</small></div>
             <div class="range" role="img" aria-label="{points(mid)} points, likely between {points(lo)} and {points(hi)}" style="--zero:50%;--lo:{x(lo)};--hi:{x(hi)};--mid-x:{x(mid)}"><i></i><u></u></div>
-            <div class="verdict"><b>{verdict(lo, hi)}</b><br>{points(mid)} points, likely {points(lo)} to {points(hi)}</div>
+            <div class="verdict"><b class="stamp{" bad" if hi < 0 else " open" if lo <= 0 else ""}">{verdict(lo, hi)}</b>{points(mid)} points, likely {points(lo)} to {points(hi)}</div>
           </div>'''
     return f'''<div class="pay">{html}
           <div class="pay-row axis"><span></span><div class="ends"><span>better without them</span><span>better with them</span></div><span></span></div>
@@ -44,7 +44,7 @@ def payroll() -> str:
 def bars() -> str:
     names = {"one_shot": ("One agent, first try", ""), "solo": ("One agent, same money", ""), "team": ("The full team", "lead-bar")}
     return '<ul class="bars">' + "".join(
-        f'<li class="{cls}"><div>{name}<br><small style="color:var(--color-haze)">{100 * R["arms"][a]["cost"]:.1f} cents per app</small></div>'
+        f'<li class="{cls}"><div>{name}<small>{100 * R["arms"][a]["cost"]:.1f} cents per app</small></div>'
         f'<span><i style="--w:{100 * R["arms"][a][METRIC][0]:.1f}%"></i></span><strong>{100 * R["arms"][a][METRIC][0]:.0f}%</strong></li>'
         for a, (name, cls) in names.items()) + "</ul>"
 
