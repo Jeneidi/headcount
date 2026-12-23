@@ -1,0 +1,25 @@
+[project]
+name = "headcount"
+version = "0.1.0"
+description = "A software company of AI agents, and a payroll audit of what each one is worth"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = []
+
+[project.optional-dependencies]
+api = ["anthropic"]
+bench = ["docker", "requests", "pyyaml", "numpy", "tqdm", "pdfplumber", "imageio", "httpx", "openai", "anthropic"]
+test = ["pytest", "numpy"]
+
+[project.scripts]
+headcount = "headcount.cli:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["headcount"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

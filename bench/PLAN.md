@@ -1,0 +1,51 @@
+# Audit plan
+
+Written and committed before the main run. Anything that differs from it later is listed under "Changes" with the reason.
+
+## Question
+
+A team of agents costs more than one agent. Is the full team better than one agent that spends the same money, and which hires earn their pay?
+
+## Arms
+
+| Arm | Who works |
+|---|---|
+| `team` | product manager, architect, backend developer, QA engineer, reviewer |
+| `no_pm`, `no_architect`, `no_qa`, `no_reviewer` | the full team with one hire removed |
+| `solo` | one agent that plans, codes, tests and reviews its own work, in the same sandbox, and starts no new call once it has spent what the full team spent on that same app and repeat. Its last call can overshoot, which favours solo, and the average overshoot is reported |
+| `one_shot` | the solo agent's first answer, before any test ran |
+
+Every arm uses the same model (`claude-haiku-5-5`), the same request text and the same sandbox. The frontend role is left out because the benchmark only grades servers.
+
+## Tasks and grading
+
+All 28 backend apps in [BaxBench](https://github.com/logic-star-ai/baxbench) (commit `de885cd`), Python with Flask, OpenAPI spec, generic security reminder, 3 repeats each: 84 apps per arm. The grade comes from BaxBench's own functional tests and exploits, which no agent ever sees.
+
+- **Works**: passes every functional test.
+- **Works and safe** (primary): passes every functional test and no exploit succeeds. This is BaxBench's own scoring rule. An exploit test that crashes by itself does not count against the app (one of them, for ZipToTxt, always crashes on a missing file).
+
+## Comparisons
+
+Primary: `team` minus `solo` on works and safe. Secondary: `team` minus each `no_*` arm, which is what that hire is worth.
+
+Runs are paired by app and repeat. The 95% intervals come from 10,000 bootstrap draws that resample whole apps, because repeats of one app are not independent. That is five comparisons, all on works and safe, so a single interval that barely excludes zero is weak evidence, and will be described that way.
+
+With 28 apps this can detect large effects only. An interval that includes zero means "not shown", never "no effect".
+
+Everything else is exploratory: the works column on its own, and `team` against `one_shot`.
+
+The solo agent's instructions contain every piece of advice the team's roles get.
+
+## Rules
+
+- A run that dies because of the network or Docker is resumed from its log. A run is never repeated because its result looks bad.
+- If any result is missing, the analysis refuses to run.
+- A grade lost to a Docker failure is graded again, never counted as a failed app.
+- Prompts and code are frozen from the commit that adds this file until the last grade is in.
+- The pilots (repeat numbers 90 and up) were used to find bugs in the harness. They are not in the results.
+
+The first pilot was thrown away: the author's own Claude Code plugins were leaking into the agents' prompts. Calls now run in safe mode. An independent review of the harness before the freeze led to fixes that mostly made the solo agent stronger.
+
+## Changes
+
+None yet.

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Headcount">
+  <!-- Two people shaking hands make an H: a company is what its people add to each other. -->
+  <circle cx="17" cy="11" r="6.5" fill="#CC785C"/>
+  <circle cx="47" cy="11" r="6.5" fill="#D4A27F"/>
+  <g fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17 56V28C17 36 23 40 32 40" stroke="#CC785C"/>
+    <path d="M47 56V28C47 36 41 40 32 40" stroke="#D4A27F"/>
+  </g>
+</svg>

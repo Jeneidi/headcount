@@ -1,0 +1,172 @@
+"""The harness, tested without a model: `pytest tests/test_team.py`."""
+import json
+
+import pytest
+
+from headcount.llm import Scripted
+from headcount.log import EventLog, TamperedLog
+from headcount.sandbox import safe
+from headcount.team import FULL_TEAM, Company, parse_files
+
+GOOD = '<file path="app.py">\ngood\n</file>'
+BAD = '<file path="app.py">\nbad\n</file>'
+TESTS = '<file path="test_app.py">\ndef test_a(): pass\n</file>'
+
+
+class FakeSandbox:
+    """An app passes when it contains the word good."""
+
+    def __init__(self):
+        self.runs = 0
+
+    def run(self, files, tests):
+        self.runs += 1
+        ok = "good" in files.get("app.py", "")
+        return {"boots": True, "tests": {"test_a": None if ok else "AssertionError"} if tests else {}, "app_output": ""}
+
+
+def script(first=BAD, fix=GOOD, verdict="approve"):
+    def reply(system, prompt):
+        if system.startswith("You are the product manager"):
+            return '<ticket owner="backend" title="Build it">works</ticket>'
+        if system.startswith("You are the software architect"):
+            return "POST /a returns 200"
+        if system.startswith("You are the QA"):
+            return TESTS
+        if system.startswith("You are the code reviewer"):
+            return f"<verdict>{verdict}</verdict>"
+        return fix if "# Code now" in prompt or "# Your code now" in prompt else first
+    return Scripted(reply)
+
+
+def company(tmp_path, model=None, name="log.jsonl", **kw):
+    return Company(EventLog(tmp_path / name), model or script(), FakeSandbox(), **kw)
+
+
+def test_failing_code_is_fixed_before_it_ships(tmp_path):
+    c = company(tmp_path)
+    assert c.run("build a thing") == {"app.py": "good\n"}
+    assert [e["status"] for e in c.log.of("ticket_status")] == [
+        "design", "building", "testing", "fixing", "testing", "review", "done"]
+
+
+def test_a_killed_run_resumes_from_any_point_without_paying_twice(tmp_path):
+    full = company(tmp_path)
+    full.run("build a thing")
+    lines = (tmp_path / "log.jsonl").read_bytes().splitlines(keepends=True)
+    facts = sorted(EventLog._fact(e) for e in full.log.events)
+    for cut in range(len(lines)):
+        path = tmp_path / f"cut{cut}.jsonl"
+        path.write_bytes(b"".join(lines[:cut]) + lines[cut][:20])  # killed halfway through a write
+        model = script()
+        again = company(tmp_path, model, path.name)
+        paid = len(again.log.of("reply"))
+        assert again.run("build a thing") == {"app.py": "good\n"}
+        assert model.calls == full.model.calls - paid
+        assert sorted(EventLog._fact(e) for e in again.log.events) == facts
+
+
+def test_an_edited_log_is_rejected(tmp_path):
+    company(tmp_path).run("x")
+    path = tmp_path / "log.jsonl"
+    path.write_text(path.read_text().replace("good", "evil", 1))
+    with pytest.raises(TamperedLog):
+        EventLog(path)
+
+
+def test_code_the_reviewer_rejects_never_counts_as_done(tmp_path):
+    c = company(tmp_path, script(verdict="changes"))
+    c.run("x")
+    assert "done" not in [e["status"] for e in c.log.of("ticket_status")]
+    assert c.log.of("out_of_rounds")
+
+
+def test_the_best_version_ships_when_a_fix_makes_it_worse(tmp_path):
+    c = company(tmp_path, script(first=GOOD, fix=BAD, verdict="changes"))
+    assert c.run("x") == {"app.py": "good\n"}
+
+
+@pytest.mark.parametrize("gone", ["pm", "architect", "qa", "reviewer"])
+def test_a_removed_role_is_never_called(tmp_path, gone):
+    c = company(tmp_path, team=tuple(r for r in FULL_TEAM if r != gone))
+    c.run("x")
+    assert gone not in {e["role"] for e in c.log.of("reply")}
+
+
+def test_no_call_starts_after_the_budget_is_spent(tmp_path):
+    c = company(tmp_path, team=("solo",), budget=0.0035)  # a scripted call costs 0.001
+    assert c.run("x") == {"app.py": "good\n"}
+    assert c.model.calls == 4
+
+
+def test_nobody_writes_outside_their_lane(tmp_path):
+    c = company(tmp_path, script(first=GOOD + '<file path="static/x.html">\nhi\n</file>'))
+    assert "static/x.html" not in c.run("x")
+    assert c.log.of("blocked_write")
+
+
+def test_qa_never_sees_the_code(tmp_path):
+    c = company(tmp_path)
+    c.run("x")
+    assert all("bad" not in e["prompt"] and "good" not in e["prompt"] for e in c.log.of("reply") if e["role"] == "qa")
+
+
+@pytest.mark.parametrize("path", ["../x", "/etc/x", "a/../../x"])
+def test_model_paths_cannot_escape(path):
+    with pytest.raises(ValueError):
+        safe(path)
+
+
+def test_markdown_fences_inside_a_file_are_stripped():
+    assert parse_files('<file path="a.py">\n```python\nx = 1\n```\n</file>') == {"a.py": "x = 1\n"}
+
+
+def test_a_change_request_keeps_untouched_files_and_hides_code_from_qa(tmp_path):
+    c = company(tmp_path, script(first=GOOD))
+    assert c.run("x", {"app.py": "old\n", "util.py": "SECRETCODE\n"}) == {"app.py": "good\n", "util.py": "SECRETCODE\n"}
+    seen = {e["role"] for e in c.log.of("reply") if "SECRETCODE" in e["prompt"]}
+    assert seen == {"backend", "reviewer"}
+
+
+class ScoredSandbox:
+    """Each app fails the tests its letter says it fails. A test file saying broken does not load."""
+
+    FAILS = {("old", "easy"): 0, ("old", "hard"): 3, ("new", "hard"): 1}
+
+    def run(self, files, tests):
+        r = {"boots": True, "tests": {}, "app_output": ""}
+        if tests == "broken":
+            return {**r, "test_file_error": "SyntaxError"}
+        n = self.FAILS[files["app.py"], tests]
+        return {**r, "tests": {f"t{i}": "no" if i < n else None for i in range(4)}}
+
+
+def kept(tmp_path, *versions):
+    c = Company(EventLog(tmp_path / "k.jsonl"), script(), ScoredSandbox())
+    c.best = (-2, {}, None)
+    for app, tests in versions:
+        files = {"app.py": app}
+        c._keep(files, tests, c.check(files, tests))
+    return c.best[1]["app.py"]
+
+
+def test_a_stricter_exam_does_not_favour_the_version_that_never_sat_it(tmp_path):
+    assert kept(tmp_path, ("old", "easy"), ("new", "hard")) == "new"
+
+
+def test_a_test_file_that_does_not_load_proves_nothing(tmp_path):
+    assert kept(tmp_path, ("old", "hard"), ("new", "broken")) == "old"
+
+
+def test_qa_repairs_its_own_broken_test_file(tmp_path):
+    class Sandbox(FakeSandbox):
+        def run(self, files, tests):
+            r = super().run(files, tests)
+            return {**r, "tests": {}, "test_file_error": "SyntaxError"} if "broken" in (tests or "") else r
+
+    inner = script(first=GOOD).fn
+    model = Scripted(lambda s, p: '<file path="test_app.py">\nbroken\n</file>' if "QA" in s[:20] and "corrected" not in p else inner(s, p))
+    c = Company(EventLog(tmp_path / "log.jsonl"), model, Sandbox())
+    c.run("x")
+    assert c._turns["qa"] == 2 and c._turns["backend"] == 1
+    assert c.log.of("ticket_status")[-1]["status"] == "done"
