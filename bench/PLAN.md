@@ -48,4 +48,6 @@ The first pilot was thrown away: the author's own Claude Code plugins were leaki
 
 ## Changes
 
-None yet.
+Decided during the run, before any hidden test was run or any score was seen:
+
+1. **Builds hit by the machine freezing.** The laptop running the audit went to sleep during repeat 1. A sandbox that is frozen looks to the team like an app that never starts. So every build whose log says "sandbox killed after 240s", in any arm, is checked once all builds are in: the exact files that timed out run again in the same sandbox on a quiet machine. If they time out again, the bug is real and the build stands. If they do not, the build is thrown away and redone from the start. When a full-team build is redone, the single agent for that app and repeat is redone too, because its budget comes from it.
