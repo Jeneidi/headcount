@@ -130,6 +130,6 @@ class Sandbox:
 def safe(path: str) -> str:
     """Paths come from a model, so refuse anything that would land outside the app folder."""
     p = PurePosixPath(path)
-    if p.is_absolute() or ".." in p.parts or not p.name:
+    if p.is_absolute() or ".." in p.parts or not p.name or "\\" in path or ":" in path:  # the last two escape on Windows
         raise ValueError(f"unsafe path from model: {path!r}")
     return str(p)

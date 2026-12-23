@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -71,6 +72,9 @@ class Company:
     rounds: int = 4  # fix rounds before the best version so far ships
     spent: float = 0.0
     _turns: Counter = field(default_factory=Counter)
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+    _running: int = 0  # calls in flight
+    _dearest: float = 0.0  # the most any call has cost so far
 
     # --- the only two ways to touch the outside world ---
 
@@ -80,13 +84,27 @@ class Company:
         key = hashlib.sha256(json.dumps([self.model.name, role, self._turns[role], system, prompt]).encode()).hexdigest()
         event = self.log.done.get(key)
         if event is None:
-            if self.spent >= self.budget:
-                raise OutOfBudget
-            r = self.model(system, prompt)
-            event = self.log.append("reply", key=key, role=role, turn=self._turns[role], prompt=prompt, text=r.text,
-                                    tokens_in=r.tokens_in, tokens_out=r.tokens_out, cost=r.cost, secs=round(r.secs, 1))
-        self.spent += event["cost"]
+            with self._lock:  # builders work at once: set aside the dearest call so far for each one still running
+                if self.spent + self._running * self._dearest >= self.budget:
+                    raise OutOfBudget
+                self._running += 1
+            cost = 0.0
+            try:
+                r = self.model(system, prompt)
+                cost = r.cost
+                event = self.log.append("reply", key=key, role=role, turn=self._turns[role], prompt=prompt, text=r.text,
+                                        tokens_in=r.tokens_in, tokens_out=r.tokens_out, cost=r.cost, secs=round(r.secs, 1))
+            finally:
+                self._pay(cost, running=-1)  # both at once, or another call could start in between
+        else:
+            self._pay(event["cost"])
         return event["text"]
+
+    def _pay(self, cost: float, running: int = 0) -> None:
+        with self._lock:
+            self.spent += cost
+            self._dearest = max(self._dearest, cost)
+            self._running += running
 
     def check(self, files: dict[str, str], tests: str | None) -> dict:
         key = hashlib.sha256(json.dumps([files, tests], sort_keys=True).encode()).hexdigest()
@@ -137,7 +155,7 @@ class Company:
 
     def _company(self, request: str) -> None:
         brief = f"# Request\n{request}"
-        code = f"\n\n# The app as it is today\n{show(self.base)}" if self.base else ""  # builders only, never QA
+        code = {r: f"\n\n# The app as it is today\n{show(self._sees(r, self.base))}" if self.base else "" for r in self._builders()}
         if "pm" in self.team:
             text = self.ask("pm", f"{brief}\n\nBuilders on this team: {', '.join(self._builders())}")
             for owner, title, body in re.findall(r'<ticket owner="(\w+)" title="([^"]*)">(.*?)</ticket>', text, re.S):
@@ -152,7 +170,7 @@ class Company:
         self.move("building")
         makers = [*self._builders(), *(["qa"] if "qa" in self.team else [])]
         with ThreadPoolExecutor(len(makers)) as pool:  # nobody waits: the design is the contract
-            texts = dict(zip(makers, pool.map(lambda role: self.ask(role, f"{brief}{code if role != 'qa' else ''}\n\nDo your part now."), makers)))
+            texts = dict(zip(makers, pool.map(lambda role: self.ask(role, f"{brief}{code.get(role, '')}\n\nDo your part now."), makers)))
         files: dict[str, str] = dict(self.base)
         for role in self._builders():
             self._commit(role, texts[role], files)
@@ -162,18 +180,20 @@ class Company:
             self.move("testing")
             report = self.check(files, tests)
             self._keep(files, tests, report)
-            if tests and report.get("test_file_error"):  # QA's file is broken: only QA can fix it
+            untested = "qa" in self.team and (not tests or (report["boots"] and not report["tests"]))
+            if untested or report.get("test_file_error"):  # no tests ran because of QA's file: only QA can fix it
                 if turn == self.rounds:
                     break
-                self.say("sandbox", "qa", problems(report))
-                answer = self.ask("qa", f"{brief}\n\n# Your tests\n{tests}\n\n# Result\n{problems(report)}\n\nWrite the corrected file.")
+                wrong = problems(report) if report.get("test_file_error") else "No tests ran: test_app.py is missing or has no test functions."
+                self.say("sandbox", "qa", wrong)
+                answer = self.ask("qa", f"{brief}\n\n# Your tests\n{tests}\n\n# Result\n{wrong}\n\nWrite the corrected file.")
                 tests = parse_files(answer).get("test_app.py", tests)
                 continue
             sender, trouble = "qa" if tests else "sandbox", problems(report)
             if not trouble and "reviewer" in self.team:
                 self.move("review")
                 sender, review = "reviewer", self.ask("reviewer", f"{brief}\n\n# Code\n{show(files)}")
-                trouble = "" if "<verdict>approve</verdict>" in review else review
+                trouble = "" if review.rstrip().endswith("<verdict>approve</verdict>") else review  # the last word counts, not a quote
                 self.log.note("verdict", approved=not trouble, text=review)
             if not trouble:
                 self.move("done")
@@ -183,7 +203,7 @@ class Company:
             self.say(sender, "builders", trouble)
             self.move("fixing")
             for role in self._builders():
-                text = self.ask(role, f"{brief}\n\n# Code now\n{show(files)}\n\n# From {sender}\n{trouble}"
+                text = self.ask(role, f"{brief}\n\n# Code now\n{show(self._sees(role, files))}\n\n# From {sender}\n{trouble}"
                                       + (f"\n\n# The tests\n{tests}" if sender == "qa" else "")
                                       + "\n\nFix what is yours. If nothing is yours, say so.")
                 self._commit(role, text, files)
@@ -198,6 +218,11 @@ class Company:
 
     def _builders(self) -> list[str]:
         return [r for r in self.team if r in ("backend", "frontend")]
+
+    @staticmethod
+    def _sees(role: str, files: dict[str, str]) -> dict[str, str]:
+        """Server code can hold secrets, and whatever the frontend agent sees can end up in the browser."""
+        return {p: c for p, c in files.items() if role != "frontend" or p.startswith("static/")}
 
     def _commit(self, role: str, text: str, files: dict[str, str]) -> None:
         """Each builder may only write in their own lane, whatever they output."""
