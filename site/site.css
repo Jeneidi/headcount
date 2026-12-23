@@ -10,7 +10,7 @@
 
 /* The crew: each person is half of the mark. Lit while working, faded when idle. */
 .crew { display: flex; justify-content: center; gap: clamp(0.5rem, 2.4vw, 2rem); margin-top: clamp(2.25rem, 5vh, 3.5rem); }
-.mate { display: grid; justify-items: center; gap: 0.6rem; width: 5.9rem; font-size: 0.875rem; font-weight: 600; color: var(--soft); }
+.mate { display: grid; justify-items: center; gap: 0.6rem; width: 5.9rem; text-align: center; line-height: 1.25; font-size: 0.875rem; font-weight: 600; color: var(--soft); }
 .mate svg { width: 46px; height: 74px; overflow: visible; }
 .mate .head, .mate .body { fill: var(--color-tungsten); transform-box: fill-box; transform-origin: 50% 100%; }
 .mate:nth-child(even) :is(.head, .body) { fill: #cc785c; }
@@ -25,8 +25,10 @@
 .stages li.on { color: var(--color-ivory); border-color: var(--color-tungsten); }
 .floor { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 .desks { display: grid; grid-template-columns: repeat(3, 1fr); align-content: center; gap: 1.5rem 0.5rem; padding: 1.75rem 1rem; border-inline-end: 1px solid var(--color-rule); }
-.desks .mate { width: auto; opacity: 0.38; transition: opacity 0.35s; }
-.desks .mate.busy, .desks .mate.said { opacity: 1; }
+.desks .mate { width: auto; }
+.desks .mate :is(svg, span) { opacity: 0.38; transition: opacity 0.35s; }
+.desks .mate span { opacity: 0.8; }
+.desks .mate:is(.busy, .said) :is(svg, span) { opacity: 1; }
 .desks .mate.busy .head { animation: nod 0.9s ease-in-out infinite; }
 .desks .mate small { font-weight: 500; color: var(--color-haze); min-height: 1.3em; }
 .feed { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.6rem; height: 27rem; padding: 1.25rem; overflow: hidden; }
@@ -77,8 +79,8 @@ dialog pre { padding: 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; f
 @media (min-width: 768px) and (max-width: 1100px) { .header-actions .text-link { display: none; } .nav-links { gap: 1.4rem; } }
 @media (max-width: 899px) {
   .floor { grid-template-columns: minmax(0, 1fr); }
-  .desks { grid-template-columns: repeat(6, 1fr); gap: 0.25rem; padding: 1.1rem 0.5rem; border-inline-end: 0; border-bottom: 1px solid var(--color-rule); }
-  .desks .mate svg { width: 28px; height: 45px; } .desks .mate small { display: none; } .desks .mate { font-size: 0.75rem; }
+  .desks { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.125rem; padding: 1.1rem 0.25rem; border-inline-end: 0; border-bottom: 1px solid var(--color-rule); }
+  .desks .mate svg { width: 28px; height: 45px; } .desks .mate small { display: none; } .desks .mate { font-size: 0.6875rem; }
   .feed { height: 24rem; }
   .pay-row { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
   .bars li { grid-template-columns: 1fr auto; gap: 0.35rem 1rem; } .bars span { grid-column: 1 / -1; order: 3; }
@@ -102,3 +104,4 @@ dialog pre { padding: 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; f
   .tabbar svg { width: 24px; height: 24px; }
   .tabbar a[aria-current="true"] { color: var(--color-tungsten); }
 }
+@media (max-width: 370px) { .desks { grid-template-columns: repeat(3, 1fr); row-gap: 0.9rem; } }

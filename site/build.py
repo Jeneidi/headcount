@@ -10,7 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 R = json.loads((HERE.parent / "bench/results.json").read_text())
 COPY = json.loads((HERE / "copy.json").read_text())
-HIRES = {"no_pm": "Product manager", "no_architect": "Architect", "no_qa": "Tester", "no_reviewer": "Reviewer"}
+HIRES = {"no_pm": "Product manager", "no_architect": "Software architect", "no_qa": "QA tester", "no_reviewer": "Code reviewer"}
 METRIC = "safe"
 
 

@@ -68,7 +68,12 @@ def main(argv: list[str] | None = None) -> int:
 
     model = AnthropicAPI(a.model, *a.api) if a.api else ClaudeCLI(a.model)
     company = Company(LiveLog(a.out / "log.jsonl"), model, Sandbox("headcount-box"), tuple(a.team.split(",")), a.budget)
-    base = {str(f.relative_to(a.base)): f.read_text() for f in sorted(a.base.rglob("*")) if f.is_file()} if a.base else None
+    base = None
+    if a.base:  # hidden files stay out: .env must never reach a prompt
+        names = [f.relative_to(a.base) for f in sorted(a.base.rglob("*")) if f.is_file()]
+        base = {str(n): (a.base / n).read_text() for n in names if not any(part.startswith(".") for part in n.parts)}
+        if not base:
+            p.error(f"no files in {a.base}")
     files = company.run(a.request.read_text(), base)
     for path, text in files.items():
         dest = a.out / "app" / safe(path)

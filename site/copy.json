@@ -1,0 +1,4 @@
+{
+ "DESC": "An AI system with six agents, from product manager to code reviewer, that all talk to each other, build an app and deploy it. Then an audit of which ones earn their pay.",
+ "LEAD": "An AI system with six agents: a product manager, a software architect, a backend developer, a frontend agent, a QA tester and a code reviewer. They all talk to each other, build a real app and deploy it. Then I removed them one at a time to see who mattered."
+}

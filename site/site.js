@@ -1,7 +1,7 @@
 // Headcount: replays the real event log of one build. Nothing here is scripted by hand.
 (async () => {
   const $ = (s, el = document) => el.querySelector(s);
-  const ROLE = { pm: "Product manager", architect: "Architect", backend: "Backend", frontend: "Frontend", qa: "Tester", reviewer: "Reviewer" };
+  const ROLE = { pm: "Product manager", architect: "Software architect", backend: "Backend developer", frontend: "Frontend agent", qa: "QA tester", reviewer: "Code reviewer" };
   const STAGE = ["design", "building", "testing", "review", "done"];
 
   // Phone tab bar: mark the section on screen.

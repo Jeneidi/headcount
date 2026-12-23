@@ -10,8 +10,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from headcount.log import EventLog
 
-NAME = {"pm": "Product manager", "architect": "Architect", "backend": "Backend", "frontend": "Frontend",
-        "qa": "Tester", "reviewer": "Reviewer", "sandbox": "Sandbox"}
+NAME = {"pm": "Product manager", "architect": "Software architect", "backend": "Backend developer", "frontend": "Frontend agent",
+        "qa": "QA tester", "reviewer": "Code reviewer", "sandbox": "Sandbox"}
+
+
+def low(name: str) -> str:
+    return name if name.startswith("QA") else name[0].lower() + name[1:]
 
 
 def brief(text: str, limit: int = 260) -> str:
@@ -38,13 +42,13 @@ def convert(events: list[dict]) -> list[dict]:
             if out:  # this person was working while the last step was on screen
                 out[-1]["busy"].append(e["role"])
         elif kind == "ticket":
-            add("pm", f"Product manager gives {NAME[e['owner']]} a ticket", e["title"], e["criteria"])
+            add("pm", f"Product manager sends the {low(NAME[e['owner']])} a ticket", e["title"], e["criteria"])
         elif kind == "ticket_status":
             stage = e["status"]
             if stage == "done":
-                add("", "Shipped", "Tests pass and the reviewer approved.", tone="good")
+                add("", "Shipped", "Tests pass and the code reviewer approved.", tone="good")
         elif kind == "message":
-            to = {"everyone": "everyone", "builders": "the developers"}.get(e["to"]) or NAME[e["to"]]
+            to = {"everyone": "everyone", "builders": "the developers"}.get(e["to"]) or "the " + low(NAME[e["to"]])
             if e["sender"] in ("qa", "sandbox") and e["to"] == "builders":
                 add(e["sender"], f"{NAME[e['sender']]} sends it back", e["text"], e["text"], "bad")
             elif not (e["sender"] == "reviewer" and e["to"] == "builders"):  # already shown as the verdict
@@ -60,7 +64,7 @@ def convert(events: list[dict]) -> list[dict]:
                 "Run in a locked box with no internet." if good else r["app_output"] if not r["boots"] else "Back to the developers.",
                 lines or r["app_output"], "good" if good else "bad")
         elif kind == "verdict":
-            add("reviewer", "Reviewer approves" if e["approved"] else "Reviewer sends it back", e["text"], e["text"],
+            add("reviewer", "Code reviewer approves" if e["approved"] else "Code reviewer sends it back", e["text"], e["text"],
                 "good" if e["approved"] else "bad")
     return out
 
