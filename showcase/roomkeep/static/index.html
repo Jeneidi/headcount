@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFD60A">
+  <title>Roomkeep: a dated record of your rental</title>
+  <meta name="description" content="Make a dated record of the rooms in your rental that anyone can check later.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23FFD60A'/%3E%3Cpath d='M4 28L8 4h16l4 24z' fill='%23111111'/%3E%3Cpath d='M12 11l4-3h2v16h-4V12l-2 1z' fill='%23FFFFFF'/%3E%3C/svg%3E">
+  <link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <p class="brand">Roomkeep</p>
+    <div class="tabs" role="tablist" aria-label="What do you want to do?">
+      <button type="button" role="tab" id="tab-record" class="tab" aria-selected="true" aria-controls="panel-record">Record</button>
+      <button type="button" role="tab" id="tab-check" class="tab" aria-selected="false" aria-controls="panel-check" tabindex="-1">Check</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="panel-record" role="tabpanel" aria-labelledby="tab-record">
+      <div class="hero">
+        <div class="hero-text">
+          <h1>Get your deposit back</h1>
+          <p class="lead">Photograph the empty rooms. Seal them with today's date. If anyone changes the file later, it shows.</p>
+        </div>
+        <div class="hero-picture">
+          <svg viewBox="0 0 800 800" preserveAspectRatio="xMidYMax slice" role="img" aria-label="An empty room with three numbered evidence markers on the floor">
+            <!-- Floorboards, all running to the vanishing point at 400,360 -->
+            <g fill="none" stroke="#111111" stroke-width="3">
+              <path d="M400 465V800M366 465L258 800M434 465L542 800M332 465L115 800M468 465L685 800M298 465L-27 800M502 465L827 800M264 465L-170 800M536 465L970 800"/>
+              <path d="M303 510H351M468 570H536M138 630H225M303 660H400M614 690H721M530 760H659"/>
+              <path d="M0 584L90 534M160 494L230 455H570L800 584"/>
+            </g>
+            <!-- Back wall and the four edges of the room -->
+            <g fill="none" stroke="#111111" stroke-width="6" stroke-linejoin="miter">
+              <rect x="230" y="290" width="340" height="175"/>
+              <path d="M230 290L-10 191M570 290L810 191M230 465L-10 613M570 465L810 613"/>
+              <rect x="430" y="318" width="92" height="84"/>
+              <path d="M476 318V402M430 360H522" stroke-width="4"/>
+            </g>
+            <!-- Open doorway -->
+            <polygon points="90,552 90,296 160,311 160,508" fill="#111111"/>
+            <!-- Bare bulb -->
+            <g fill="none" stroke="#111111" stroke-width="4">
+              <path d="M382 150H418M400 150V225"/>
+              <circle cx="400" cy="256" r="16"/>
+            </g>
+            <rect x="391" y="224" width="18" height="18" fill="#111111"/>
+            <!-- Evidence markers, far to near -->
+            <g transform="translate(352 538) scale(.5)">
+              <polygon points="140,8 157,-158 175,-22" fill="#FFD60A" stroke="#111111" stroke-width="8" stroke-linejoin="bevel"/>
+              <polygon points="0,-10 140,8 157,-158 18,-168" fill="#111111"/>
+              <text transform="matrix(1 .1 -.1 1 73 -27)" text-anchor="middle" fill="#FFFFFF" font-family="Archivo, Arial, sans-serif" font-size="170" font-weight="800" font-stretch="extra-condensed">3</text>
+            </g>
+            <g transform="translate(470 630) scale(.7)">
+              <polygon points="35,8 18,-158 0,-22" fill="#FFD60A" stroke="#111111" stroke-width="7" stroke-linejoin="bevel"/>
+              <polygon points="175,-10 35,8 18,-158 157,-168" fill="#111111"/>
+              <text transform="matrix(1 -.1 .1 1 102 -27)" text-anchor="middle" fill="#FFFFFF" font-family="Archivo, Arial, sans-serif" font-size="170" font-weight="800" font-stretch="extra-condensed">2</text>
+            </g>
+            <g transform="translate(190 742)">
+              <polygon points="140,8 157,-158 175,-22" fill="#FFD60A" stroke="#111111" stroke-width="6" stroke-linejoin="bevel"/>
+              <polygon points="0,-10 140,8 157,-158 18,-168" fill="#111111"/>
+              <text transform="matrix(1 .1 -.1 1 73 -27)" text-anchor="middle" fill="#FFFFFF" font-family="Archivo, Arial, sans-serif" font-size="170" font-weight="800" font-stretch="extra-condensed">1</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <div class="notice">
+        <noscript><p><strong>Roomkeep needs JavaScript to work. Turn it on in your browser, then reload this page.</strong></p></noscript>
+        <p>Your photos and notes stay on this device. Only codes worked out from them are sent, and the server stores nothing. Keep this page open until you have downloaded your file.</p>
+      </div>
+
+      <fieldset id="draft" class="plain">
+        <legend class="sr-only">Your record</legend>
+
+        <section class="step">
+          <h2 class="step-head"><span class="step-number">1</span> <span class="step-title">The place</span></h2>
+          <div class="step-body">
+            <div class="field">
+              <label for="place">Address or nickname for the place</label>
+              <input type="text" id="place" dir="auto" autocomplete="off">
+            </div>
+
+            <fieldset class="plain field">
+              <legend>Are you moving in or out?</legend>
+              <div class="choices">
+                <label class="choice">
+                  <input type="radio" name="move" id="move-in" value="in" autocomplete="off">
+                  <span>Move in</span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="move" id="move-out" value="out" autocomplete="off">
+                  <span>Move out</span>
+                </label>
+              </div>
+            </fieldset>
+          </div>
+        </section>
+
+        <section class="step">
+          <h2 class="step-head"><span class="step-number">2</span> <span class="step-title">The rooms</span></h2>
+          <div class="step-body">
+            <div id="empty-rooms" class="empty">
+              <p class="empty-title">No rooms yet</p>
+              <p>Add the room you are standing in, give it a name, then take or choose photos of it.</p>
+            </div>
+            <div id="rooms"></div>
+            <div id="undo" class="undo" hidden>
+              <span id="undo-text" role="status"></span>
+              <button type="button" id="undo-button" class="text-button">Undo</button>
+            </div>
+            <button type="button" id="add-room" class="bar outline">Add a room</button>
+          </div>
+        </section>
+      </fieldset>
+
+      <section id="step-seal" class="step">
+        <h2 class="step-head"><span class="step-number">3</span> <span class="step-title">The seal</span></h2>
+        <div id="record-status" class="status" data-state="empty" aria-live="polite"></div>
+        <div class="actions">
+          <button type="button" id="seal" class="bar solid">Seal this record</button>
+          <button type="button" id="download" class="bar solid" hidden>Download the sealed record</button>
+          <p id="download-note" class="hint" role="status"></p>
+          <button type="button" id="new-record" class="bar outline" hidden>Start a new record</button>
+        </div>
+      </section>
+    </section>
+
+    <section id="panel-check" role="tabpanel" aria-labelledby="tab-check" hidden>
+      <div class="hero">
+        <div class="hero-text">
+          <h1>Is the seal broken?</h1>
+          <p class="lead">Choose a record file made with Roomkeep to see if it has changed since it was sealed.</p>
+        </div>
+        <div class="hero-drop">
+          <label id="drop" class="drop">
+            <input type="file" id="check-file" aria-describedby="check-hint">
+            <span class="drop-face">
+              <span class="drop-title">Choose a record file</span>
+              <span class="drop-more">or drop it here</span>
+            </span>
+          </label>
+          <p id="check-hint" class="hint">The file name ends in .json. Its photos and notes stay on this device. Only codes, the sealed date and the seal are sent.</p>
+        </div>
+      </div>
+
+      <div class="check-work">
+        <div id="check-status" class="status" data-state="idle" aria-live="polite"></div>
+        <button type="button" id="check-retry" class="bar outline" hidden>Check this file again</button>
+        <div id="check-result" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Roomkeep makes a dated record. It is not legal advice.</p>
+    <p>The date shows when a record was sealed. It does not show when a photo was taken.</p>
+  </footer>
+</body>
+</html>
