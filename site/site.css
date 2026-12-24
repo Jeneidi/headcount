@@ -75,3 +75,5 @@ dialog pre { padding: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; fo
   .stages li { font-size: 1.0625rem; padding-inline: 0.1rem; }
   .bar { grid-template-columns: auto 1fr; padding-right: 1rem; } .bar output { grid-column: 1 / -1; order: -1; padding: 0.6rem 0 0 1rem; text-align: start; }
 }
+#payroll :is(.bars, .pay) + .prose { margin-top: 1.75rem; }
+#payroll .prose + .h3 { margin-top: clamp(3rem, 5vw, 4.5rem); }
