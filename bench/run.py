@@ -39,12 +39,17 @@ def request_for(scenario) -> str:
     return text + "\nThe one file is app.py. It must start with: python3 app.py"
 
 
+def budget_for(arm: str, app: str, rep: int) -> float:
+    """The solo agent gets what the full team spent on the same app and repeat."""
+    return CAP if arm != "solo" else EventLog(RUNS / "team" / app / f"{rep}.jsonl").of("shipped")[0]["spent"]
+
+
 def build(arm: str, scenario, rep: int) -> float:
     path = RUNS / arm / scenario.id / f"{rep}.jsonl"
     log = EventLog(path)
     if done := log.of("shipped"):
         return done[0]["spent"]
-    budget = CAP if arm != "solo" else EventLog(RUNS / "team" / scenario.id / f"{rep}.jsonl").of("shipped")[0]["spent"]
+    budget = budget_for(arm, scenario.id, rep)
     c = Company(log, ClaudeCLI(MODEL), Box("headcount-box"), ARMS[arm], budget)
     c.run(request_for(scenario))
     return c.spent

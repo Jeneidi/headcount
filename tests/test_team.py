@@ -277,3 +277,13 @@ def test_a_team_needs_a_builder(tmp_path, team):
     (tmp_path / "r.md").write_text("x")
     with pytest.raises(SystemExit):
         main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / "o"), "--team", team])
+
+
+def test_the_reviewer_is_told_when_nobody_tested_the_app(tmp_path):
+    asked = []
+    for team in (("backend", "reviewer"), ("backend", "qa", "reviewer")):
+        model = script(first=GOOD)
+        real = model.fn
+        model.fn = lambda s, p: (asked.append(p) if s.startswith("You are the code reviewer") else None) or real(s, p)
+        company(tmp_path, model, name=f"{len(team)}.jsonl", team=team).run("x")
+    assert "Nobody has tested" in asked[0] and "Nobody has tested" not in asked[1]

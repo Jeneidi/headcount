@@ -103,6 +103,9 @@ class Company:
                 cost = r.cost
                 event = self.log.append("reply", key=key, role=role, turn=self._turns[role], prompt=prompt, text=r.text,
                                         tokens_in=r.tokens_in, tokens_out=r.tokens_out, cost=r.cost, secs=round(r.secs, 1))
+            except Exception as e:
+                cost = getattr(e, "cost", 0.0)
+                raise
             finally:
                 self._pay(cost, running=-1)  # both at once, or another call could start in between
         else:
@@ -207,7 +210,7 @@ class Company:
             sender, trouble = "qa" if tests else "sandbox", problems(report)
             if not trouble and "reviewer" in self.team:
                 self.move("review")
-                sender, review = "reviewer", self.ask("reviewer", f"{brief}\n\n# Code\n{show(files)}")
+                sender, review = "reviewer", self.ask("reviewer", f"{brief}\n\n# Code\n{show(files)}" + ("" if tests else "\n\n# Tests\nNone. Nobody has tested this app."))
                 trouble = "" if review.rstrip().endswith("<verdict>approve</verdict>") else review  # the last word counts, not a quote
                 self.log.note("verdict", approved=not trouble, text=review)
             if not trouble:

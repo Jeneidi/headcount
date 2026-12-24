@@ -64,3 +64,8 @@ How the grading went:
 After the scores were known, an independent AI review before publishing led to this:
 
 5. **The app and the tests now run in two containers.** They used to share one, so a hostile app could have rewritten QA's tests or faked the report. The audit's scores come from BaxBench's separate grader, not from this sandbox. The same review, and a second round of it, closed several ways to deploy files nobody had reviewed, to fake a report through a printed response, and to carry data from one test to the next. Everything the audit ran is at the tag `audit`.
+
+A second review, by another AI reviewer before publishing, found two more. Neither was fixed in the audit's data:
+
+6. **The `no_qa` team's reviewer was told something false.** Its job description said the tests already pass, but that team has no tests. So "without QA" measures losing QA and also misleading the reviewer, and part of that gap may be the second. The prompt now says when nobody has tested the app. The arm was not run again.
+7. **Failed model calls were not billed.** When a call failed and was tried again, the cost of the failed try was not added to that build's spend and not logged. How often it happened was not recorded, so real spending can be a little higher than reported. It is counted now.

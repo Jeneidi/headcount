@@ -30,7 +30,7 @@ class Model(Protocol):
 
 
 class ModelError(Exception):
-    pass
+    cost = 0.0  # what the failed tries were billed, as far as the provider said
 
 
 class ClaudeCLI:
@@ -48,7 +48,7 @@ class ClaudeCLI:
         cmd = ["claude", "-p", "--model", self.name, "--output-format", "json", "--tools", "",
                "--safe-mode", "--strict-mcp-config", "--disable-slash-commands",
                "--no-session-persistence", "--system-prompt", system]
-        error = ""
+        error, wasted = "", 0.0  # a failed try can still be billed, and that counts against the budget
         for attempt in range(self.tries):
             start = time.time()
             try:
@@ -56,18 +56,22 @@ class ClaudeCLI:
                     p = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
                                        timeout=self.timeout, cwd=empty)
                 d = json.loads(p.stdout[p.stdout.index("{"):])
+                bill = d.get("modelUsage", {}).get(self.name, {}).get("costUSD", 0.0)
                 if d.get("is_error") or not d.get("result"):
+                    wasted += bill
                     raise ModelError(str(d.get("result") or d.get("subtype"))[:300])
                 u = d["usage"]
                 # the CLI also bills small side calls to other models: count ours only
                 mine = d["modelUsage"][self.name]
                 return Reply(d["result"],
                              u["input_tokens"] + u["cache_creation_input_tokens"] + u["cache_read_input_tokens"],
-                             u["output_tokens"], mine["costUSD"], time.time() - start)
+                             u["output_tokens"], wasted + mine["costUSD"], time.time() - start)
             except (subprocess.TimeoutExpired, ValueError, KeyError, ModelError) as e:
                 error = f"{type(e).__name__}: {e}"
                 time.sleep(5 * 2 ** attempt)
-        raise ModelError(error)
+        failed = ModelError(error)
+        failed.cost = wasted
+        raise failed
 
 
 class AnthropicAPI:
@@ -86,7 +90,12 @@ class AnthropicAPI:
             m = s.get_final_message()
         text = "".join(b.text for b in m.content if b.type == "text")
         i, o = m.usage.input_tokens, m.usage.output_tokens
-        return Reply(text, i, o, i * self.price[0] + o * self.price[1], time.time() - start)
+        cost = i * self.price[0] + o * self.price[1]
+        if m.stop_reason == "max_tokens":  # its last file is cut in half, and the parser would silently drop it
+            cut = ModelError(f"the answer was cut off at {self.max_tokens} tokens: raise max_tokens")
+            cut.cost = cost
+            raise cut
+        return Reply(text, i, o, cost, time.time() - start)
 
 
 class Scripted:

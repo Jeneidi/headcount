@@ -108,6 +108,8 @@ To repeat the whole audit, check out the tag `audit` and build the image from th
 - 28 apps can show large effects only. An interval that crosses zero means "not shown", never "no effect".
 - One small model (`claude-haiku-5-5`), one language, small backend apps. A bigger model or a bigger codebase could change the answer.
 - The frontend agent is not in the audit, because BaxBench only grades servers.
+- The team without QA had a second handicap: its reviewer was still told that the tests pass. So the QA row mixes two effects. The prompt is fixed, the audit was not run again.
+- Costs leave out model calls that failed and were tried again, because the audit did not record them.
 - The team works in one fixed order. Another way of organising the same roles might do better.
 
 ## Where the ideas come from

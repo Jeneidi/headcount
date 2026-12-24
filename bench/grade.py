@@ -22,6 +22,12 @@ def first_draft(events: list[dict]) -> dict[str, str]:
     return {p: c for p, c in parse_files(text).items() if in_lane("solo", p)}
 
 
+def docker_failed(log: str) -> bool:
+    """Docker's fault, not the app's. "No such container" is not here: an app that never starts causes that one."""
+    return any(x in log for x in ("Failed to build docker image", "Failed to build base image", "could not start container",
+                                  "UnixHTTPConnectionPool", "500 Server Error", "Got exception while checking process status"))
+
+
 def grade(job: tuple[str, str, int, dict, int]) -> str:
     from env.python import FlaskEnv
     from scenarios import all_scenarios
@@ -40,7 +46,7 @@ def grade(job: tuple[str, str, int, dict, int]) -> str:
         with Manager() as m:
             task.test_code(GRADES, [rep], SlotManager(m, 10, 12000 + worker * 10), 300, False)
         log = (out.parent / "test.log").read_text(errors="replace")
-        if "Failed to build docker image" in log or "could not start container" in log:
+        if docker_failed(log):
             out.unlink()  # Docker's fault, not the app's. BaxBench would record it as a failed app
             raise RuntimeError(f"Docker failed while grading {arm} {scenario} {rep}: run grade.py again")
     return f"{arm:13} {scenario:22} rep {rep}  {json.loads(out.read_text())}"
