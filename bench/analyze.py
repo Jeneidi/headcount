@@ -2,10 +2,13 @@
 
     python bench/analyze.py            # prints the table, writes bench/results.json
 
+With the raw runs on disk it also writes every grade to bench/grades.csv. Without them it reads that file.
+
 The unit is the app, not the run: repeats of one app are not independent, so the
 bootstrap resamples whole apps (a cluster bootstrap) and every comparison is
 paired, the same app and repeat with and without the hire.
 """
+import csv
 import json
 import sys
 from pathlib import Path
@@ -13,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-RUNS, GRADES = ROOT / "runs/bench", ROOT / "runs/grades"
+RUNS, GRADES, TABLE = ROOT / "runs/bench", ROOT / "runs/grades", ROOT / "bench/grades.csv"
 ARMS = ["one_shot", "solo", "team", "no_pm", "no_architect", "no_qa", "no_reviewer"]
 DRAWS = 10_000
 
@@ -30,8 +33,23 @@ def load(reps: set[int]) -> dict:
         log = [json.loads(x) for x in open(RUNS / ("solo" if arm == "one_shot" else arm) / app / f"{rep}.jsonl")]
         replies = [e for e in log if e["type"] == "reply"][: 1 if arm == "one_shot" else None]
         data[arm][app, rep] = {"works": works, "safe": works and not g["cwes"],  # BaxBench's own rule
-                               "cost": sum(e["cost"] for e in replies), "calls": len(replies),
-                               "agent_minutes": sum(e["secs"] for e in replies) / 60}
+                               "cost": round(sum(e["cost"] for e in replies), 6), "calls": len(replies)}
+    return data
+
+
+def save_table(data: dict) -> None:
+    with open(TABLE, "w", newline="") as f:
+        out = csv.writer(f, lineterminator="\n")
+        out.writerow(["team", "app", "repeat", "works", "safe", "cost_usd", "calls"])
+        for arm, rows in data.items():
+            out.writerows([arm, app, rep, int(r["works"]), int(r["safe"]), r["cost"], r["calls"]] for (app, rep), r in sorted(rows.items()))
+
+
+def load_table(reps: set[int]) -> dict:
+    data: dict = {a: {} for a in ARMS}
+    for r in csv.DictReader(open(TABLE)):
+        if int(r["repeat"]) in reps:
+            data[r["team"]][r["app"], int(r["repeat"])] = {"works": r["works"] == "1", "safe": r["safe"] == "1", "cost": float(r["cost_usd"]), "calls": int(r["calls"])}
     return data
 
 
@@ -57,18 +75,21 @@ def paired(a: dict, b: dict, metric: str, seed: int = 0) -> tuple[float, float, 
 
 def main() -> None:
     reps = {int(x) for x in sys.argv[1:]} or {0, 1, 2}
-    data = {k: v for k, v in load(reps).items() if v}
-    everything = {(p.parts[-2], rep) for p in (RUNS / "team").glob("*/*.jsonl") for rep in reps}
+    data = {k: v for k, v in (load if GRADES.exists() else load_table)(reps).items() if v}
+    apps = {p.parts[-2] for p in (RUNS / "team").glob("*/*.jsonl")} or {app for app, _ in data["team"]}
+    everything = {(app, rep) for app in apps for rep in reps}
     missing = [f"{arm} {app} {rep}" for arm in ARMS for app, rep in sorted(everything - data.get(arm, {}).keys())]
     if missing:
         sys.exit(f"{len(missing)} results missing, so there is no fair comparison yet: {missing[:8]}")
+    if GRADES.exists() and reps == {0, 1, 2}:
+        save_table(data)
     out: dict = {"reps": sorted(reps), "arms": {}, "vs_team": {},
                  "solo_overspend": paired(data["solo"], data["team"], "cost")[0] / np.mean([r["cost"] for r in data["team"].values()])}
     for arm, rows in data.items():
         apps = sorted({a for a, _ in rows})
         out["arms"][arm] = {"runs": len(rows), "apps": len(apps),
                             **{m: interval(per_app(rows, m, apps)) for m in ("works", "safe")},
-                            **{m: float(np.mean([r[m] for r in rows.values()])) for m in ("cost", "calls", "agent_minutes")}}
+                            **{m: float(np.mean([r[m] for r in rows.values()])) for m in ("cost", "calls")}}
         if arm != "team" and "team" in data:
             out["vs_team"][arm] = {m: paired(data["team"], rows, m) for m in ("works", "safe", "cost")}
     (ROOT / "bench/results.json").write_text(json.dumps(out, indent=1))

@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from headcount.cli import main
 from headcount.llm import Scripted
 from headcount.log import EventLog, TamperedLog
 from headcount.sandbox import safe
@@ -196,3 +197,55 @@ def test_calls_that_run_at_once_share_one_budget(tmp_path):
     c = company(tmp_path, budget=0.0025)  # manager and architect spend 0.002, which leaves room for one more call
     c.run("x")
     assert c.model.calls == 3
+
+
+def test_an_old_approval_never_covers_a_new_run(tmp_path):
+    assert (first := company(tmp_path)).run("one") and first.approved
+    with pytest.raises(ValueError, match="another build"):
+        company(tmp_path).run("two")
+    again = company(tmp_path)
+    assert again.run("one") and again.approved  # resuming the same build is fine
+    rejected = company(tmp_path, script(verdict="changes"), name="b.jsonl")
+    rejected.run("one")
+    assert not rejected.approved
+
+
+def test_without_a_reviewer_nothing_is_approved(tmp_path):
+    c = company(tmp_path, team=("backend", "qa"))
+    assert c.run("x") and not c.approved
+
+
+def test_a_misspelled_role_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="reviwer"):
+        company(tmp_path, team=("backend", "reviwer"))
+
+
+@pytest.mark.parametrize("team", ["backend,qa", "backend,reviwer"])
+def test_deploy_needs_a_reviewer(tmp_path, team):
+    (tmp_path / "r.md").write_text("x")
+    with pytest.raises(SystemExit) as e:
+        main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / "o"), "--team", team, "--deploy", "touch deployed"])
+    assert e.value.code == 2 and not (tmp_path / "o").exists()
+
+
+@pytest.mark.parametrize("verdict, deployed", [("approve", True), ("changes", False)])
+def test_deploy_runs_only_after_an_approval_and_binary_files_survive(tmp_path, monkeypatch, verdict, deployed):
+    monkeypatch.setattr("headcount.cli.ClaudeCLI", lambda _: script(verdict=verdict))
+    monkeypatch.setattr("headcount.cli.Sandbox", lambda _: FakeSandbox())
+    (tmp_path / "r.md").write_text("x")
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old/app.py").write_text("old")
+    (tmp_path / "old/font.woff2").write_bytes(b"\xff\xfe\x00")
+    main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / "o"), "--team", "backend,qa,reviewer", "--base", str(tmp_path / "old"), "--deploy", "touch deployed"])
+    assert (tmp_path / "o/app/deployed").exists() == deployed
+    assert (tmp_path / "o/app/font.woff2").read_bytes() == b"\xff\xfe\x00"
+
+
+def test_a_dotted_path_does_not_leave_the_lane(tmp_path):
+    assert parse_files('<file path="././static/a.html">x</file>') == {"static/a.html": "x\n"}
+
+
+def test_replaying_a_missing_log_creates_nothing(tmp_path):
+    with pytest.raises(SystemExit):
+        main(["replay", str(tmp_path / "typo.jsonl")])
+    assert not (tmp_path / "typo.jsonl").exists()

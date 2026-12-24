@@ -77,3 +77,4 @@ dialog pre { padding: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; fo
 }
 #payroll :is(.bars, .pay) + .prose { margin-top: 1.75rem; }
 #payroll .prose + .h3 { margin-top: clamp(3rem, 5vw, 4.5rem); }
+@media (max-width: 379px) { .desks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

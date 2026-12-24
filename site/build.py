@@ -1,6 +1,6 @@
 """Fill site/template.html from bench/results.json and site/copy.json into site/index.html.
 
-Every number on the page comes from the results file. None is typed by hand.
+Every score and audit cost comes from the results file.
 """
 import json
 import math
@@ -42,7 +42,7 @@ def payroll() -> str:
 
 
 def bars() -> str:
-    names = {"one_shot": ("One agent, first try", ""), "solo": ("One agent, same money", ""), "team": ("The full team", "lead-bar")}
+    names = {"one_shot": ("One agent, first try", ""), "solo": ("One agent, same money", ""), "team": ("The team of five", "lead-bar")}
     return '<ul class="bars">' + "".join(
         f'<li class="{cls}"><div>{name}<small>{100 * R["arms"][a]["cost"]:.1f} cents per app</small></div>'
         f'<span><i style="--w:{100 * R["arms"][a][METRIC][0]:.1f}%"></i></span><strong>{100 * R["arms"][a][METRIC][0]:.0f}%</strong></li>'

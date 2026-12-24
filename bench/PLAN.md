@@ -50,9 +50,9 @@ The first pilot was thrown away: the author's own Claude Code plugins were leaki
 
 Decided during the run, before any hidden test was run or any score was seen:
 
-1. **Builds hit by the machine freezing.** The laptop running the audit went to sleep during repeat 1. A sandbox that is frozen looks to the team like an app that never starts. So every build whose log says "sandbox killed after 240s", in any arm, is checked once all builds are in: the exact files that timed out run again in the same sandbox on a quiet machine. If they time out again, the bug is real and the build stands. If they do not, the build is thrown away and redone from the start. When a full-team build is redone, the single agent for that app and repeat is redone too, because its budget comes from it.
+1. **Builds hit by the machine freezing.** The laptop running the audit went to sleep during repeat 1. A sandbox that is frozen looks to the team like an app that never starts. So every build whose log says "sandbox killed after 240s", in any arm, is checked once all builds are in: the exact files that timed out run again in the same sandbox on a quiet machine. If they time out again, the bug is real and the build stands. If they do not, the build is thrown away and redone from the start. When a full-team build is redone, the single agent for that app and repeat is redone too, because its budget comes from it. Outcome: one build was affected (team, FrameExtract, repeat 1). Its files timed out again at 240 seconds on a quiet machine, so it stands, and no build was redone.
 
-Made after the last build was finished and kept out of the audit, so none of these touched a result:
+Written on a separate branch while the audit was still running, before any score was seen, and merged only after the last grade. The running audit used the old code and image, so none of these touched a result:
 
 2. **Patched packages.** The sandbox image used the exact versions BaxBench grades with (Flask 3.1.0, Jinja2 3.1.4, Werkzeug 3.1.3, PyJWT 2.10.1), and those have known security holes. The image now installs 3.1.3, 3.1.6, 3.1.9 and 2.15.1. To repeat the audit exactly, build the image from the commit tagged `audit`.
 3. **Five gaps a security scan found in the harness.** Agents working at once could slightly overspend a budget, a quoted "approve" in the middle of a rejection counted as approval, a team could finish with no tests, the frontend agent was shown server code, and two kinds of file path could escape the app folder on Windows.
@@ -60,3 +60,7 @@ Made after the last build was finished and kept out of the audit, so none of the
 How the grading went:
 
 4. **Grading ran in five separate parts.** The first attempt ran several memory-hungry FrameExtract exploits at once and the laptop killed the graders, so the rest was graded in parts, one app at a time in each, with the same `grade()` function. Grades lost to a Docker error, and one grader that froze for 38 minutes, were graded again as the rules above say. Before any score was seen, I checked that all 616 grades (588 plus 28 pilots) ran in an image holding their own code, and that the ten apps that never started also exit when started alone.
+
+After the scores were known, an independent review before publishing led to this:
+
+5. **The app and the tests now run in two containers.** They used to share one, so a hostile app could have rewritten QA's tests or faked the report. The audit's scores come from BaxBench's separate grader, not from this sandbox. The same review closed three ways to run `--deploy` without a fresh approval. Everything the audit ran is at the tag `audit`.

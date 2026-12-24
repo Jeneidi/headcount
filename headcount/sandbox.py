@@ -12,30 +12,78 @@ import tarfile
 import uuid
 from pathlib import PurePosixPath
 
+APP_BOX = r'''
+# Process 1 of the app's own container, so nothing the app does can kill it. It starts the app fresh
+# on request and shows its output. It never holds the tests, and nothing it says decides a result.
+import http.server, json, os, shutil, signal, subprocess
+
+app = None
+
+def fresh(job):
+    global app
+    try: os.kill(-1, signal.SIGKILL)  # whatever the last app left running
+    except ProcessLookupError: pass
+    try:
+        while True: os.waitpid(-1, 0)
+    except ChildProcessError: pass
+    for d in ("/app", "/tmp"):
+        for f in os.scandir(d):
+            shutil.rmtree(f.path, ignore_errors=True) if f.is_dir(follow_symlinks=False) else os.remove(f.path)
+    for path, text in job["files"].items():
+        os.makedirs(os.path.dirname(f"/app/{path}"), exist_ok=True)
+        with open(f"/app/{path}", "w", encoding="utf-8", newline="") as f: f.write(text)
+    with open("/tmp/app.txt", "w") as out:
+        app = subprocess.Popen(job["entry"], cwd="/app", stdout=out, stderr=out, start_new_session=True,
+                               env={**os.environ, "APP_SECRET": "sandbox-secret"})
+
+class Desk(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        try: fresh(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); error = ""
+        except OSError as e: error = repr(e)
+        self.answer({"error": error})
+    def do_GET(self):
+        try:
+            with open("/tmp/app.txt", "rb") as f:
+                f.seek(max(0, os.path.getsize("/tmp/app.txt") - 1500)); tail = f.read(1500).decode("utf-8", "replace")
+        except OSError: tail = ""
+        self.answer({"alive": app is not None and app.poll() is None, "output": tail})
+    def answer(self, data):
+        body = json.dumps(data).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *_): pass
+
+http.server.HTTPServer(("127.0.0.1", 47001), Desk).serve_forever()
+'''
+
 RUNNER = r'''
-import importlib.util, json, os, shutil, signal, subprocess, sys, time, traceback, urllib.request
+import http.client, importlib.util, json, os, signal, time, traceback
 import client
 
+JOB = open("/tmp/src/app.json").read()
+
+def desk(method, body=None):
+    c = http.client.HTTPConnection("127.0.0.1", 47001, timeout=20)
+    c.request(method, "/", body); return json.loads(c.getresponse().read())
+
+def output():
+    try: return str(desk("GET")["output"])
+    except Exception: return "the app's container stopped answering"
+
 def start():
-    shutil.rmtree("/app/run", ignore_errors=True)
-    shutil.copytree("/tmp/src/app", "/app/run")
-    out = open("/tmp/app.txt", "w")
-    p = subprocess.Popen(ENTRY, cwd="/app/run", stdout=out, stderr=out, start_new_session=True,
-                         env={**os.environ, "APP_SECRET": "sandbox-secret"})
-    for _ in range(100):
-        if p.poll() is not None: break
-        try: client.call("GET", "/"); return p, True
-        except OSError: time.sleep(0.1)
-    return p, False
+    try:
+        if desk("POST", JOB)["error"]: return False
+        for _ in range(100):
+            if not desk("GET")["alive"]: return False
+            try: client.call("GET", "/"); return True
+            except (OSError, http.client.HTTPException): time.sleep(0.1)
+    except Exception: pass
+    return False
 
-def stop(p):
-    try: os.killpg(p.pid, signal.SIGKILL)
-    except ProcessLookupError: pass
-    p.wait()
-
-ENTRY = json.load(open("/tmp/src/entry.json"))
-p, up = start(); stop(p)
-report = {"boots": up, "tests": {}, "app_output": open("/tmp/app.txt").read()[-1500:]}
+for _ in range(100):
+    try: desk("GET"); break
+    except OSError: time.sleep(0.1)
+up = start()
+report = {"boots": up, "tests": {}, "app_output": output()}
 if up and os.path.exists("/tmp/src/test_app.py"):
     try:
         spec = importlib.util.spec_from_file_location("test_app", "/tmp/src/test_app.py")
@@ -44,7 +92,7 @@ if up and os.path.exists("/tmp/src/test_app.py"):
     except BaseException as e:
         tests = []; report["test_file_error"] = repr(e)[:500]
     for name, fn in tests[:25]:
-        p, ok = start()  # every test gets a fresh server and an empty database
+        start()  # every test gets a fresh server and an empty database
         try:
             signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("test took over 15s")))
             signal.alarm(15); fn(); report["tests"][name] = None
@@ -52,10 +100,8 @@ if up and os.path.exists("/tmp/src/test_app.py"):
             tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("test_app.py")]
             where = f" at: {tb[-1].line}" if tb else ""
             report["tests"][name] = f"{type(e).__name__}: {e}{where}"[:400]
-        finally:
-            signal.alarm(0); stop(p)
-            tail = open("/tmp/app.txt").read()
-            if report["tests"].get(name) and "Traceback" in tail: report["app_output"] = tail[-1500:]
+        finally: signal.alarm(0)
+        if report["tests"][name] and "Traceback" in (tail := output()): report["app_output"] = tail
 print("\n@@REPORT@@" + json.dumps(report))
 '''
 
@@ -93,20 +139,22 @@ class Sandbox:
     def __init__(self, image: str, entry: list[str] | None = None, timeout: int = 240):
         self.image, self.entry, self.timeout = image, entry or ["python3", "app.py"], timeout
 
-    def command(self, name: str) -> list[str]:
-        return ["docker", "run", "--rm", "--name", name, "--network", "none", "--cap-drop", "ALL",
+    def command(self, name: str, network: str, *how: str) -> list[str]:
+        return ["docker", "run", "--rm", "--name", name, "--network", network, "--cap-drop", "ALL",
                 "--security-opt", "no-new-privileges", "--user", "1000:1000", "--read-only",
                 "--tmpfs", "/app:mode=1777,size=128m", "--tmpfs", "/tmp:mode=1777,size=128m",
                 "--memory", "768m", "--memory-swap", "768m", "--cpus", "1", "--pids-limit", "128",
-                "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1",
-                "-i", "--entrypoint", "sh", self.image, "-c",  # files arrive on stdin: nothing of the host is mounted
-                "mkdir /tmp/src && tar x -C /tmp/src && python3 /tmp/src/runner.py"]
+                "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", *how]
 
     def run(self, files: dict[str, str], tests: str | None) -> dict:
-        """Returns {"boots": bool, "tests": {name: None if passed else error}, "app_output": str}."""
+        """Returns {"boots": bool, "tests": {name: None if passed else error}, "app_output": str}.
+
+        The app and the tests get a container each. They share a loopback with no way out and nothing else,
+        so an app can answer the tests but cannot read them, change them or write the report.
+        """
         name = f"headcount-{uuid.uuid4().hex[:12]}"
-        bundle = {**{f"app/{safe(p)}": c for p, c in files.items()}, "runner.py": RUNNER, "client.py": CLIENT,
-                  "entry.json": json.dumps(self.entry), **({"test_app.py": tests} if tests else {})}
+        job = json.dumps({"files": {safe(p): c for p, c in files.items()}, "entry": self.entry})
+        bundle = {"app.json": job, "runner.py": RUNNER, "client.py": CLIENT, **({"test_app.py": tests} if tests else {})}
         tar = io.BytesIO()
         with tarfile.open(fileobj=tar, mode="w") as t:
             for path, text in bundle.items():
@@ -114,14 +162,20 @@ class Sandbox:
                 info.size, info.mode = len(data := text.encode()), 0o644
                 t.addfile(info, io.BytesIO(data))
         try:
-            p = subprocess.run(self.command(name), input=tar.getvalue(), capture_output=True, timeout=self.timeout)
+            app = subprocess.run(self.command(name, "none", "-d", "--entrypoint", "python3", self.image, "-c", APP_BOX), capture_output=True)
+            if app.returncode:  # docker itself failed: never blame the agents for that
+                raise RuntimeError(app.stderr.decode(errors="replace")[-500:])
+            p = subprocess.run(self.command(f"{name}-tests", f"container:{name}", "-i", "--entrypoint", "sh", self.image, "-c",
+                                            "mkdir /tmp/src && tar x -C /tmp/src && python3 /tmp/src/runner.py"),  # nothing of the host is mounted
+                               input=tar.getvalue(), capture_output=True, timeout=self.timeout)
         except subprocess.TimeoutExpired:
-            subprocess.run(["docker", "kill", name], capture_output=True)
             return {"boots": False, "tests": {}, "app_output": f"sandbox killed after {self.timeout}s"}
+        finally:
+            subprocess.run(["docker", "rm", "-f", name, f"{name}-tests"], capture_output=True)
         stdout, stderr = p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace")
-        if p.returncode == 125:  # docker itself failed: never blame the agents for that
+        if p.returncode == 125:
             raise RuntimeError(stderr[-500:])
-        _, mark, report = stdout.rpartition("@@REPORT@@")
+        _, mark, report = stdout.rpartition("\n@@REPORT@@")  # json never holds a raw newline, so app text cannot fake the mark
         if not mark:
             return {"boots": False, "tests": {}, "app_output": (stdout + stderr)[-1500:]}
         return json.loads(report)

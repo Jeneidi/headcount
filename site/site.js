@@ -22,7 +22,9 @@
     p.textContent = e.text;
     b.append(who, p);
     b.setAttribute("aria-label", `${e.head}: ${e.text}. Open the full text`);
+    b.onfocus = () => { if (timer) { clearTimeout(timer); timer = null; play.textContent = "Play"; } }; // redrawing would take the message away
     b.onclick = () => {
+      b.focus(); // Safari does not focus a clicked button
       $("header span", dialog).textContent = e.head;
       $("pre", dialog).textContent = e.full || e.text;
       dialog.showModal();

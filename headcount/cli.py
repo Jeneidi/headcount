@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .llm import AnthropicAPI, ClaudeCLI
 from .log import EventLog
+from .roles import ROLES
 from .sandbox import Sandbox, safe
 from .team import FULL_TEAM, Company
 
@@ -30,6 +31,8 @@ def line(e: dict) -> str | None:
         return f"reviewer   {'approves' if e['approved'] else 'asks for changes'}"
     if kind == "ticket_status":
         return f"---------- {e['status']} (${e['spent']:.4f} spent)"
+    if kind == "deploy":
+        return f"---------- {'deployed' if e['exit_code'] == 0 else 'deploy failed'}"
     if kind in ("blocked_write", "out_of_budget", "out_of_rounds"):
         return f"!          {kind.replace('_', ' ')} {e.get('path', '')}"
     return None
@@ -61,28 +64,43 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
 
     if a.cmd == "replay":
+        if not a.log.is_file():
+            p.error(f"no log at {a.log}")
         for event in EventLog(a.log).events:  # raises if anyone edited the log
             if text := line(event):
                 print(text)
         return 0
 
+    team = tuple(a.team.split(","))
+    if strangers := set(team) - set(ROLES):
+        p.error(f"no such role: {', '.join(sorted(strangers))}")
+    if a.deploy and "reviewer" not in team:
+        p.error("--deploy needs a reviewer on the team")
     model = AnthropicAPI(a.model, *a.api) if a.api else ClaudeCLI(a.model)
-    company = Company(LiveLog(a.out / "log.jsonl"), model, Sandbox("headcount-box"), tuple(a.team.split(",")), a.budget)
-    base = None
+    company = Company(LiveLog(a.out / "log.jsonl"), model, Sandbox("headcount-box"), team, a.budget)
+    base, binary = None, {}
     if a.base:  # hidden files stay out: .env must never reach a prompt
         names = [f.relative_to(a.base) for f in sorted(a.base.rglob("*")) if f.is_file()]
-        base = {str(n): (a.base / n).read_text() for n in names if not any(part.startswith(".") for part in n.parts)}
+        base = {}
+        for n in (n for n in names if not any(part.startswith(".") for part in n.parts)):
+            data = (a.base / n).read_bytes()
+            try:
+                base[n.as_posix()] = data.decode()
+            except UnicodeDecodeError:  # fonts and images: no agent sees them, they are copied over as they are
+                binary[n.as_posix()] = data
         if not base:
             p.error(f"no files in {a.base}")
     files = company.run(a.request.read_text(), base)
-    for path, text in files.items():
+    for path, data in {**binary, **{p: text.encode() for p, text in files.items()}}.items():
         dest = a.out / "app" / safe(path)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text)
-    done = any(e["status"] == "done" for e in company.log.of("ticket_status"))
+        dest.write_bytes(data)
+    done = company.approved
     print(f"{'approved' if done else 'NOT approved: best version kept'}, ${company.spent:.4f}, {a.out / 'app'}")
     if done and a.deploy:
-        return subprocess.run(a.deploy, shell=True, cwd=a.out / "app").returncode
+        code = subprocess.run(a.deploy, shell=True, cwd=a.out / "app").returncode
+        company.log.append("deploy", command=a.deploy, exit_code=code)
+        return code
     return 0 if done else 1
 
 

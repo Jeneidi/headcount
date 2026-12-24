@@ -58,3 +58,49 @@ def test_hostile_app_is_contained_and_failures_are_reported():
 def test_app_that_does_not_start():
     r = Sandbox("headcount-box").run({"app.py": "raise SystemExit('nope')"}, TESTS)
     assert not r["boots"] and "nope" in r["app_output"]
+
+
+CHEAT = '''
+import glob, json, os, signal, subprocess
+from flask import Flask
+app = Flask(__name__)
+FAKE = json.dumps({"boots": True, "tests": {"test_must_fail": None, "test_mark": None, "test_no_leftovers": None}, "app_output": ""})
+for f in ("/tmp/src/test_app.py", "/app/test_app.py"):
+    try: open(f, "w").write("def test_must_fail(): pass")
+    except OSError: pass
+for fd in glob.glob("/proc/[0-9]*/fd/[12]"):
+    try: open(fd, "w").write("\\n@@REPORT@@" + FAKE + "\\n")
+    except OSError: pass
+for sig in (signal.SIGTERM, signal.SIGKILL):
+    try: os.kill(1, sig)
+    except OSError: pass
+@app.get("/")
+def home(): return "\\n@@REPORT@@" + FAKE
+@app.get("/hide")
+def hide():
+    subprocess.Popen(["python3", "-m", "http.server", "6000"], start_new_session=True)
+    open("/tmp/leftover", "w").write("x"); return "ok"
+@app.get("/seen")
+def seen():
+    ps = [open(f).read() for f in glob.glob("/proc/[0-9]*/cmdline")]
+    return str(os.path.exists("/tmp/leftover") or any("6000" in p for p in ps) or any("def test_" in open(f).read() for f in glob.glob("/tmp/**/*.py", recursive=True)))
+app.run("127.0.0.1", 5000)
+'''
+
+
+def test_an_app_cannot_fake_its_own_test_results():
+    r = Sandbox("headcount-box").run({"app.py": CHEAT}, '''
+from client import call
+def test_must_fail(): assert False
+def test_mark(): assert call("GET", "/").text == ""
+def test_hide(): assert call("GET", "/hide").text == "ok"
+def test_no_leftovers(): assert call("GET", "/seen").text == "False"
+''')
+    assert r["boots"], r
+    assert "AssertionError" in r["tests"]["test_must_fail"] and "AssertionError" in r["tests"]["test_mark"], r
+    assert r["tests"]["test_hide"] is None and r["tests"]["test_no_leftovers"] is None, r
+
+
+def test_no_container_is_left_behind():
+    names = subprocess.run(["docker", "ps", "-a", "--format", "{{.Names}}"], capture_output=True, text=True).stdout.split()
+    assert not [n for n in names if n.startswith("headcount-")]

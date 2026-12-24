@@ -12,6 +12,7 @@ import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 
 from .llm import Model
 from .log import EventLog
@@ -29,7 +30,7 @@ def parse_files(text: str) -> dict[str, str]:
     files = {}
     for path, body in re.findall(r'<file path="([^"\n]+)">\n?(.*?)\n?</file>', text, re.S):
         fenced = re.fullmatch(r"\s*```[\w+-]*\n(.*?)\n?```\s*", body, re.S)
-        files[path.removeprefix("./")] = (fenced[1] if fenced else body) + "\n"
+        files[str(PurePosixPath(path))] = (fenced[1] if fenced else body) + "\n"
     return files
 
 
@@ -71,10 +72,16 @@ class Company:
     budget: float = 1.0  # US dollars. No call starts once this is spent
     rounds: int = 4  # fix rounds before the best version so far ships
     spent: float = 0.0
+    approved: bool = False  # by the reviewer, in this run
+    base: dict[str, str] = field(default_factory=dict)
     _turns: Counter = field(default_factory=Counter)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _running: int = 0  # calls in flight
     _dearest: float = 0.0  # the most any call has cost so far
+
+    def __post_init__(self) -> None:
+        if strangers := set(self.team) - set(ROLES):
+            raise ValueError(f"no such role: {', '.join(sorted(strangers))}. Pick from {', '.join(ROLES)}")
 
     # --- the only two ways to touch the outside world ---
 
@@ -124,7 +131,10 @@ class Company:
 
     def run(self, request: str, base: dict[str, str] | None = None) -> dict[str, str]:
         """base is an app that already exists, when the request is a change to it."""
-        self.base = base or {}
+        self.base, self.approved = base or {}, False
+        for old in self.log.of("start"):
+            if (old["request"], old["team"], old["model"]) != (request, list(self.team), self.model.name):
+                raise ValueError(f"{self.log.path} belongs to another build. Use a new folder.")
         self.log.note("start", request=request, team=list(self.team), model=self.model.name, budget=self.budget)
         self.best: tuple = (-2, {}, None)  # score, files, the tests that gave that score
         try:
@@ -196,6 +206,7 @@ class Company:
                 trouble = "" if review.rstrip().endswith("<verdict>approve</verdict>") else review  # the last word counts, not a quote
                 self.log.note("verdict", approved=not trouble, text=review)
             if not trouble:
+                self.approved = "reviewer" in self.team
                 self.move("done")
                 return
             if turn == self.rounds:

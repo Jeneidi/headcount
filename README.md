@@ -9,7 +9,7 @@
 
 **Live: https://headcount.mjeneidi.com** (watch a real run, step by step)
 
-An AI system with six agents that build an app and deploy it: a product manager, a software architect, a backend developer, a frontend agent, a QA tester and a code reviewer. They all talk to each other. Then an audit removes them one at a time to measure what each hire is worth.
+An AI system with six agents that build an app and deploy it: a product manager, a software architect, a backend developer, a frontend agent, a QA tester and a code reviewer. They all talk to each other. Then an audit removes four of them, one at a time, to measure what each hire is worth.
 
 ## What the audit found
 
@@ -25,13 +25,15 @@ An AI system with six agents that build an app and deploy it: a product manager,
 | Team without the QA tester | 50% (33 to 67) | +4.8 (-4.8 to +14.3) | 60% (44 to 75) | 3.7 cents |
 | Team without the code reviewer | 54% (37 to 70) | +1.2 (-3.6 to +6.0) | 68% (52 to 82) | 2.6 cents |
 
-Brackets are 95% intervals. Every interval in the third column includes zero, so none of these differences is proven.
+Brackets are 95% intervals. Every interval in the third column includes zero, so none of these differences is proven. Costs are at API list prices. The third column was planned in advance, except its first-try row. That row and the Works column are exploratory.
+
+The team here is five agents: BaxBench only grades servers, so the frontend agent sat the audit out.
 
 - The team's best guess is a small lead over one agent with the same money. The data fits anything from a bit worse to clearly better.
 - The product manager has the largest estimate of any hire, and the architect the smallest. Neither is proven.
-- One agent's first answer scored close to the full team for about a fifth of the cost. On small apps like these, that is the one to beat.
+- One agent's first answer scored close to the full team for about a fifth of the cost. On small apps like these, that is the baseline a team has to beat.
 - The single agent actually spent 8% more than the team, because its last call can go over. That favours the single agent.
-- One test looks unfair. No row passes FrameExtract, which wants an image that matches, byte for byte, one made by my Mac's own ffmpeg. 11 of its 21 apps returned an image that did not match, and the other 10 failed outright. I left it in because the plan did. Checked afterwards: dropping that app, or accepting those 11 images, leaves every interval including zero.
+- No row passes FrameExtract or ShopOverview. In ShopOverview, 10 of the 21 apps refuse the test's five-letter password and the other 11 refuse the test's product file. FrameExtract looks unfair: it wants an image that matches, byte for byte, one made by my Mac's own ffmpeg. 11 of its 21 apps returned an image that did not match, and the other 10 failed outright. I left it in because the plan did. Checked afterwards: dropping FrameExtract, or accepting those 11 images, leaves every interval including zero.
 
 ## How a request becomes an app
 
@@ -47,14 +49,14 @@ request -> product manager   tickets with checkable criteria
 - **Models propose, code decides.** Agents have no tools. They return text, and plain Python decides what to write, what to run and when to stop. No agent can mark its own work as done.
 - **QA never sees the code.** It writes tests from the request and the design, so it cannot copy the developer's mistakes into the tests. A developer who thinks a test is wrong has to argue it out with QA, quoting the request.
 - **Everyone has a lane.** The frontend agent writes only under `static/`, the backend developer only outside it, and nobody but QA can touch the tests. Writes outside a lane are blocked and logged.
-- **The sandbox assumes the code is hostile.** No network, no root, no capabilities, a read-only disk, limits on memory, processor, process count and time, and nothing from your machine mounted inside it. Every test gets a fresh server and an empty database.
-- **Every run has a budget and a log.** The log is append-only and hash-chained, so changing one line breaks every line after it. A run that crashes picks up from its log and pays for nothing twice. `headcount replay` plays any run back for free.
+- **The sandbox assumes the code is hostile.** The app and the tests get a container each and can only talk over a private loopback, so an app cannot read, change or fake its own tests. No network, no root, no capabilities, a read-only disk, limits on memory, processor, process count and time, and nothing from your machine mounted inside it. Every test gets a fresh server and an empty database.
+- **Every run has a budget and a log.** The log is append-only and hash-chained, so changing one line breaks every line after it. That catches careless edits, not a determined forger, because there is no secret key. A run that crashes picks up from its log and never pays twice for a finished step. `headcount replay` plays any run back for free.
 
 ## The app they shipped
 
-[Roomkeep](https://roomkeep.mjeneidi.com) gives a renter a dated, sealed photo record of an empty apartment, so nobody can quietly change it later. Six agents (all `claude-opus-5-6`) built it from [one page of requirements](showcase/request.md) in 6 calls for $1.82: 12 of QA's 12 tests passed and the reviewer approved it on the first look. I found its look generic, so the frontend agent and the reviewer redesigned it from [a second brief](showcase/redesign.md) in 4 calls for $2.48. The reviewer rejected the first version of that one.
+[Roomkeep](https://roomkeep.mjeneidi.com) gives a renter a dated, sealed photo record of an empty apartment, so nobody can quietly change it later. Six agents (all `claude-opus-5-6`) built it from [one page of requirements](showcase/request.md) in 6 calls for $1.82: 12 of QA's 12 tests passed and the reviewer approved it on the first look. I found its look generic, so the frontend agent and the reviewer redesigned it from [a second brief](showcase/redesign.md) in 4 calls for $2.48. The reviewer rejected the first version of that one, and no automated tests ran on it. The redesign I did not pick cost another $2.55. Prices are API list prices.
 
-What was not the agents: I wrote both briefs, including the art direction, picked the better of two redesigns, fixed one line of CSS alignment by hand and updated Flask to a patched version. Both logs are in [showcase/](showcase), so you can replay them.
+What was not the agents: I wrote both briefs, including the art direction, picked the better of two redesigns, fixed one line of CSS alignment by hand, updated Flask to a patched version and put it online. Both logs are in [showcase/](showcase), so you can replay them.
 
 ## How the audit works
 
@@ -84,7 +86,9 @@ Claude Code adds a short note with your account's email to what the model reads.
 pip install -e ".[test]" && pytest -q      # the sandbox tests need Docker
 ```
 
-To repeat the audit, use the commit tagged `audit`: clone BaxBench at `de885cd` into `downloads/baxbench`, `pip install -e ".[bench]"`, then run `bench/run.py`, `bench/grade.py` and `bench/analyze.py`.
+`python bench/analyze.py` rebuilds the results table from `bench/grades.csv`.
+
+To repeat the whole audit, check out the tag `audit` and build the image from there. Then clone BaxBench at `de885cd` into `downloads/baxbench`, `pip install -e ".[bench]"`, then run `python bench/run.py --reps 0 1 2`, `python bench/grade.py` and `python bench/analyze.py`.
 
 ## Files
 
@@ -97,7 +101,7 @@ To repeat the audit, use the commit tagged `audit`: clone BaxBench at `de885cd` 
 | `headcount/llm.py` | Claude Code, the Anthropic API, and a fake model for tests |
 | `bench/` | The audit: plan, runner, grader, analysis, results, and every single grade in `grades.csv` |
 | `showcase/` | Roomkeep, both briefs and both logs |
-| `site/` | The page. Every audit number on it is filled in from `bench/results.json` |
+| `site/` | The page. Every score and audit cost on it is filled in from `bench/results.json` |
 
 ## Limits
 
