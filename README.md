@@ -95,7 +95,7 @@ To repeat the audit, use the commit tagged `audit`: clone BaxBench at `de885cd` 
 | `headcount/sandbox.py` | Runs code written by a model with nothing to steal and nowhere to go |
 | `headcount/log.py` | The hash-chained event log behind resume and replay |
 | `headcount/llm.py` | Claude Code, the Anthropic API, and a fake model for tests |
-| `bench/` | The audit: plan, runner, grader, analysis, results |
+| `bench/` | The audit: plan, runner, grader, analysis, results, and every single grade in `grades.csv` |
 | `showcase/` | Roomkeep, both briefs and both logs |
 | `site/` | The page. Every audit number on it is filled in from `bench/results.json` |
 
