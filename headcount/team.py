@@ -17,12 +17,15 @@ from pathlib import PurePosixPath
 
 from .llm import Model
 from .log import EventLog
-from .roles import ROLES, TESTS
+from .roles import LITERAL, ROLES, TESTS
 from .sandbox import Sandbox, safe
 
 FULL_TEAM = ("pm", "architect", "backend", "qa", "reviewer")
 PROOF_TEAM = ("backend", "rival", "prover", "referee", "attacker")  # see _proof_team
-SAMPLER = ("prover", "backend")  # no teamwork: draft after draft until the money is gone, best one ships
+SAMPLER = ("prover", "rival")  # no teamwork: draft after draft until the money is gone, best one ships
+
+
+BROKEN = re.compile(r"NameError|ImportError|ModuleNotFoundError|TypeError: call\(\)")  # the test is at fault, not the app
 
 
 class OutOfBudget(Exception):
@@ -75,6 +78,8 @@ def proven(tests: str | None, request: str, kinds: tuple[str, ...] = ("test", "p
     except (SyntaxError, ValueError):
         return "", ["the whole file: it is not valid Python"]
     source, kept, dropped = flat(request), [], []
+    if not re.search(r"^(from client import|import client)", tests or "", re.M):
+        kept.append(ast.parse("from client import call").body[0])
     for node in tree.body:
         name = getattr(node, "name", "")
         if isinstance(node, ast.FunctionDef) and name.startswith(("test", "probe")):
@@ -83,8 +88,19 @@ def proven(tests: str | None, request: str, kinds: tuple[str, ...] = ("test", "p
             if not name.startswith(kinds) or (name.startswith("test") and not quoted):
                 dropped.append(name)
                 continue
+        elif hidden := _hidden_tests(node):
+            dropped += hidden
+            continue
         kept.append(node)
     return ast.unparse(ast.Module(kept, [])), dropped
+
+
+def _hidden_tests(node: ast.stmt) -> list[str]:
+    """Tests written any other way than a plain function: async, lambda, or inside an if. They would dodge the quote rule."""
+    names = [n.name for n in ast.walk(node) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    if isinstance(node, ast.Assign) and isinstance(node.value, (ast.Lambda, ast.Name)):
+        names += [t.id for t in node.targets if isinstance(t, ast.Name)]
+    return [n for n in names if n.startswith(("test", "probe"))]
 
 
 def without(tests: str, names: set[str]) -> str:
@@ -147,8 +163,9 @@ class Company:
             self._dearest = max(self._dearest, cost)
             self._running += running
 
-    def check(self, files: dict[str, str], tests: str | None) -> dict:
-        key = hashlib.sha256(json.dumps([files, tests], sort_keys=True).encode()).hexdigest()
+    def check(self, files: dict[str, str], tests: str | None, again: bool = False) -> dict:
+        """again really runs it a second time, to see which answers change by chance."""
+        key = hashlib.sha256(json.dumps([files, tests, *(["again"] if again else [])], sort_keys=True).encode()).hexdigest()
         event = self.log.done.get(key)
         if event is None:
             event = self.log.append("check", key=key, report=self.sandbox.run(files, tests))
@@ -202,7 +219,7 @@ class Company:
             self.best = (best, old, tests if score > 0 else old_tests)
 
     def _company(self, request: str) -> None:
-        brief = f"# Request\n{request}"
+        brief = f"# Request\n{request}\n\n# House rules\n{LITERAL}"
         code = {r: f"\n\n# The app as it is today\n{show(self._sees(r, self.base))}" if self.base else "" for r in self._builders()}
         if "pm" in self.team:
             text = self.ask("pm", f"{brief}\n\nBuilders on this team: {', '.join(self._builders())}")
@@ -271,8 +288,17 @@ class Company:
     def _losses(report: dict, expected: dict[str, str]) -> list[str]:
         """What this version still gets wrong: failed tests, and probes answered against a ruling."""
         if not report["boots"]:
-            return ["the app does not start", *report["tests"], *expected] * 9  # worse than any app that runs
+            return ["the app does not start", *report["tests"], *expected] * 99  # worse than any app that runs
         return [n for n, err in report["tests"].items() if err] + [n for n, a in expected.items() if report["said"].get(n) != a]
+
+    @staticmethod
+    def _unusable(tests: str, dropped: list[str], reports) -> str:
+        """Why the test file proves nothing, or "" if it is fine."""
+        if error := next((r["test_file_error"] for r in reports if r.get("test_file_error")), ""):
+            return error
+        if not re.search(r"^def test", tests, re.M):
+            return f"No test is left to run. Deleted because they do not quote the request word for word: {', '.join(dropped) or 'none, the file had no tests'}"
+        return ""
 
     def _proof_team(self, request: str) -> None:
         """Two apps, built apart. Money goes only where they disagree or where someone proves a fault.
@@ -285,7 +311,7 @@ class Company:
         self.move("building")
         makers = ("backend", "rival", "prover")
         with ThreadPoolExecutor(3) as pool:
-            texts = dict(zip(makers, pool.map(lambda r: self.ask(r, f"{brief}{'' if r == 'prover' else code}\n\nDo your part now."), makers)))
+            texts = dict(zip(makers, pool.map(lambda r: self.ask(r, f"{brief}{'' if r == 'prover' else code}\n\n{f'{LITERAL.splitlines()[1]} ' if r == 'backend' else ''}Do your part now."), makers)))
         apps: dict[str, dict[str, str]] = {}
         for side, role in (("A", "backend"), ("B", "rival")):
             apps[side] = dict(self.base)
@@ -296,11 +322,22 @@ class Company:
 
         self.move("testing")
         reports = {side: self.check(files, tests) for side, files in apps.items()}
-        if any(r.get("test_file_error") for r in reports.values()):  # one chance to repair the file, then go on without it
-            wrong = next(r["test_file_error"] for r in reports.values() if r.get("test_file_error"))
+        if wrong := self._unusable(tests, dropped, reports.values()):  # one chance to repair the file, then go on without it
             again = self.ask("prover", f"{brief}\n\n# Your tests\n{tests}\n\n# Result\n{wrong}\n\nWrite the corrected file.")
-            tests, _ = proven(parse_files(again).get("test_app.py"), request)
+            tests, dropped = proven(parse_files(again).get("test_app.py"), request)
+            self.log.note("unproven", role="prover", tests=dropped)
             reports = {side: self.check(files, tests) for side, files in apps.items()}
+        broken = {n for r in reports.values() for n, e in r["tests"].items() if e and BROKEN.match(e)}
+        if broken:  # the test itself is wrong, which says nothing about the apps
+            self.log.note("broken_tests", tests=sorted(broken))
+            tests = without(tests, broken)
+            reports = {side: {**r, "tests": {n: e for n, e in r["tests"].items() if n not in broken}} for side, r in reports.items()}
+        if all(r["boots"] and r["said"] for r in reports.values()):
+            shaky = {n for s, r in reports.items() for n, said in self.check(apps[s], tests, again=True)["said"].items() if said != r["said"].get(n)}
+            if shaky:  # an answer that changes by itself cannot tell two apps apart
+                self.log.note("unstable_probes", tests=sorted(shaky))
+                tests = without(tests, shaky)
+                reports = {s: {**r, "said": {n: v for n, v in r["said"].items() if n not in shaky}} for s, r in reports.items()}
         a, b = reports["A"], reports["B"]
 
         expected: dict[str, str] = {}
@@ -318,8 +355,10 @@ class Company:
                 for name, right, why in re.findall(r'<ruling name="(\w+)" right="(\w+)">(.*?)</ruling>', text, re.S):
                     if name not in open_points:
                         continue
-                    if right == "drop":
+                    wins = {"A": ["A"], "B": ["B"], "both": ["A", "B"]}.get(right, [])
+                    if right == "drop" or any(reports[s]["tests"].get(name) for s in wins):  # the app that is right fails this test: the test is wrong
                         drop.add(name)
+                        expected.pop(name, None)
                     elif name in a["said"] and right in ("A", "B"):
                         expected[name] = reports[right]["said"].get(name, "")
                     rulings[name] = why.strip()
@@ -372,12 +411,13 @@ class Company:
                 self.log.note("unproven", role="attacker", tests=dropped)
                 if attacks:
                     trial = self.check(files, attacks)
-                    hits = {n: e for n, e in trial["tests"].items() if e}
-                    refuted = trial["boots"] and not trial.get("test_file_error") and not dropped  # every claim was really tried
+                    hits = {n: e for n, e in trial["tests"].items() if e and not BROKEN.match(e)}
+                    dropped += [n for n, e in trial["tests"].items() if e and n not in hits]
+                    refuted = trial["boots"] and bool(trial["tests"]) and not dropped  # every claim was really tried
                 notes = re.findall(r"<note>(.*?)</note>", text, re.S)
                 self.log.note("attacks", worked=sorted(hits), notes=len(notes))
             if not hits and not notes:  # nothing to fix. Shipping without a real yes still leaves it unapproved
-                self.approved = refuted and not self._losses(report, expected)
+                self.approved = refuted and bool(report["tests"]) and not self._losses(report, expected)
                 self.move("done")
                 return
             if last:
@@ -389,7 +429,10 @@ class Company:
             self._commit(role, answer, new)
             self.move("testing")
             after = self.check(new, tests)
-            closed = not hits or sum(1 for e in self.check(new, attacks)["tests"].values() if e) < len(hits)
+            closed = True
+            if hits:  # only the attacks that worked count, and one that did not finish is not closed
+                retry = self.check(new, attacks)
+                closed = retry["boots"] and sum(1 for n in hits if retry["tests"].get(n, "not run")) < len(hits)
             kept = after["boots"] and closed and len(self._losses(after, expected)) <= len(self._losses(report, expected))
             self.log.note("patch", kept=kept)
             if not kept:
@@ -401,16 +444,24 @@ class Company:
         """The baseline that research says is hardest to beat: many separate drafts, one exam, best score ships."""
         brief = f"# Request\n{request}\n\nDo your part now."
         with ThreadPoolExecutor(2) as pool:
-            first, exam = pool.map(lambda r: self.ask(r, brief), ("backend", "prover"))
-        tests, _ = proven(parse_files(exam).get("test_app.py"), request, ("test",))
+            first, exam = pool.map(lambda r: self.ask(r, brief), ("rival", "prover"))
+        tests, dropped = proven(parse_files(exam).get("test_app.py"), request, ("test",))
+        repaired = False
         while True:
             files: dict[str, str] = {}
-            self._commit("backend", first, files)
-            self._keep(files, tests, self.check(files, tests))
-            first = self.ask("backend", brief)
+            self._commit("rival", first, files)
+            report = self.check(files, tests)
+            wrong = self._unusable(tests, dropped, [report])
+            if wrong and not repaired:  # the same single chance the second team gets
+                repaired = True
+                again = self.ask("prover", f"{brief}\n\n# Your tests\n{tests}\n\n# Result\n{wrong}\n\nWrite the corrected file.")
+                tests, dropped = proven(parse_files(again).get("test_app.py"), request, ("test",))
+                report = self.check(files, tests)
+            self._keep(files, tests, report)
+            first = self.ask("rival", brief)
 
     def _builders(self) -> list[str]:
-        return [r for r in self.team if r in ("backend", "frontend")]
+        return [r for r in self.team if r in ("backend", "frontend", "rival")]
 
     @staticmethod
     def _sees(role: str, files: dict[str, str]) -> dict[str, str]:

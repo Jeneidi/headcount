@@ -343,7 +343,7 @@ def test_an_attack_that_works_must_be_closed(tmp_path):
 
 def test_the_sampler_ships_its_best_draft_when_the_money_is_gone(tmp_path):
     drafts = iter(["bad", "fine", "bad"] + ["bad"] * 50)
-    says = {**SAYS, "You are the backend developer": lambda p: app(next(drafts))}
+    says = {**SAYS, "You are a backend developer": lambda p: app(next(drafts))}
     c, _, _ = proof(tmp_path, {"bad": {"said": "", "test_store": "no"}, "fine": {"said": ""}}, says)
     c.team, c.budget = SAMPLER, 0.005
     assert c.run(REQ) == {"app.py": "fine\n"}
@@ -392,3 +392,74 @@ def test_an_objection_without_proof_costs_nothing_but_is_not_an_approval(tmp_pat
     c, _, model = proof(tmp_path, {"strict": {"said": "201"}, "plain": {"said": "201"}}, {**SAYS, "You are the code reviewer": vague})
     c.run(REQ)
     assert model.calls == 4 and not c.approved
+
+
+def test_a_broken_test_is_not_held_against_the_apps(tmp_path):
+    bad = {"said": "201", "test_store": "NameError: name 'x' is not defined"}
+    c, _, model = proof(tmp_path, {"strict": bad, "plain": bad}, SAYS)
+    assert c.run(REQ) == {"app.py": "strict\n"} and model.calls == 4 and c.log.of("broken_tests")
+
+
+ATTACK = '<file path="test_app.py">\ndef test_attack():\n    """The name must not be empty."""\n    assert 1\n%s</file><verdict>changes</verdict>'
+
+
+def test_an_app_that_does_not_start_loses_to_one_that_fails_every_test(tmp_path):
+    down = {"boots": False, "tests": {}, "said": {}}
+    up = {"boots": True, "tests": {f"test_{i}": "no" for i in range(12)}, "said": {f"probe_{i}": "x" for i in range(6)}}
+    rulings = {f"probe_{i}": "y" for i in range(6)}
+    assert len(Company._losses(down, {})) > len(Company._losses(up, rulings))
+
+
+def test_a_fix_is_kept_even_when_the_attack_file_also_holds_a_broken_test(tmp_path):
+    attack = ATTACK % '\ndef test_store():\n    """The name must not be empty."""\n    oops\n'
+    says = {**SAYS, "You are the backend developer": lambda p: app("safe" if "# Code now" in p else "strict"),
+            "You are the code reviewer": lambda p: "<verdict>approve</verdict>" if "safe" in p else attack}
+    c, box, _ = proof(tmp_path, {"strict": {"said": "201", "test_attack": "leaks"}, "plain": {"said": "201"}, "safe": {"said": "201"}}, says)
+    real = box.run
+    def run(files, tests):
+        r = real(files, tests)
+        return {**r, "tests": {**r["tests"], "test_store": "NameError: oops"}} if "oops" in (tests or "") else r
+    box.run = run
+    assert c.run(REQ) == {"app.py": "safe\n"}
+
+
+def test_an_attack_that_never_finished_is_not_closed(tmp_path):
+    says = {**SAYS, "You are the backend developer": lambda p: app("safe" if "# Code now" in p else "strict"), "You are the code reviewer": ATTACK % ""}
+    c, box, _ = proof(tmp_path, {"strict": {"said": "201", "test_attack": "leaks"}, "plain": {"said": "201"}, "safe": {"said": "201"}}, says)
+    real = box.run
+    box.run = lambda f, t: {**real(f, t), "boots": False, "tests": {}} if "safe" in f["app.py"] and "test_attack" in (t or "") else real(f, t)
+    assert c.run(REQ) == {"app.py": "strict\n"} and not c.approved
+
+
+@pytest.mark.parametrize("claim", ["It is bad. <verdict>changes</verdict>", (ATTACK % "").replace("def test", "async def test")])
+def test_a_rejection_that_was_never_tried_is_not_an_approval(tmp_path, claim):
+    c, _, _ = proof(tmp_path, {"strict": {"said": "201"}, "plain": {"said": "201"}}, {**SAYS, "You are the code reviewer": claim})
+    assert c.run(REQ) and not c.approved
+
+
+@pytest.mark.parametrize("bad", ["I forgot the file.", '<file path="test_app.py">\ndef test_(:\n</file>'])
+def test_a_missing_exam_gets_one_repair_and_no_exam_means_no_approval(tmp_path, bad):
+    good = {"strict": {"said": "201"}, "plain": {"said": "201"}}
+    c, _, model = proof(tmp_path, good, {**SAYS, "You are the QA tester": lambda p: EXAM if "corrected file" in p else bad})
+    assert c.run(REQ) and c.approved and model.calls == 5
+    (tmp_path / "p.jsonl").unlink()
+    c, _, _ = proof(tmp_path, good, {**SAYS, "You are the QA tester": bad})
+    assert c.run(REQ) and not c.approved
+
+
+def test_tests_hidden_from_the_quote_rule_are_deleted():
+    kept, dropped = proven("test_a = lambda: 1\nif 1:\n    def test_b():\n        pass\nasync def test_c():\n    pass\ntest_user = {'a': 1}\n", REQ)
+    assert dropped == ["test_a", "test_b", "test_c"] and "test_user" in kept
+
+
+def test_a_probe_that_changes_by_chance_is_ignored(tmp_path):
+    c, box, model = proof(tmp_path, {"strict": {"said": "201"}, "plain": {"said": "201"}}, SAYS)
+    real, turn = box.run, iter(range(99))
+    box.run = lambda f, t: {**(r := real(f, t)), "said": {n: str(next(turn)) for n in r["said"]}}
+    assert c.run(REQ) and c.approved and model.calls == 4 and c.log.of("unstable_probes")
+
+
+def test_a_ruling_for_the_app_that_fails_a_test_removes_the_test(tmp_path):
+    says = {**SAYS, "You are the software architect": '<ruling name="test_store" right="A">the test is wrong</ruling>'}
+    c, _, model = proof(tmp_path, {"strict": {"said": "201", "test_store": "got 200"}, "plain": {"said": "201"}}, says)
+    assert c.run(REQ) == {"app.py": "strict\n"} and model.calls == 5

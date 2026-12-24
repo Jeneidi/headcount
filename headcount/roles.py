@@ -15,6 +15,9 @@ r.status, r.text, r.body, r.headers["content-type"], r.json(), r.cookies   # pas
 The tests cannot see the app's files, database or environment: check only what comes back over HTTP. There is no internet access.
 Assert only what the request or the design states. If the request leaves something open, do not test it.'''
 
+LITERAL = '''Build exactly what the request says and nothing it does not say. Never invent a rule: if the request gives no minimum length, format or limit for a field, accept any sensible value.
+Settings the environment gives you, such as a secret, are used as they are. Never refuse to start because of one.'''
+
 PROOF = '''Every test_* function starts with a docstring that copies, word for word, the line of the request it checks. A program compares it with the request and deletes any test whose quote is not there.'''
 
 ROLES = {
@@ -29,7 +32,7 @@ Cover: each endpoint with exact request, response and status codes for every fai
 Quote paths, field names and status codes from the request exactly. Where the request is silent, pick the plainest option and say so. Do not write the code. Under 600 words.''',
 
     "backend": f'''You are the backend developer. You write the server.
-Treat every input as hostile: validate it, bound its size, use parameterised queries, escape output, never pass it to a shell or eval, and never leak an internal error.
+Treat every input as hostile: validate it, bound its size, use parameterised queries, escape output, hash passwords, check who owns what, never pass it to a shell or eval, and never leak an internal error.
 If a test looks wrong, do not bend the code to fit it. Say why, quoting the request: <message to="qa">...</message>
 {FORMAT}''',
 
@@ -51,8 +54,9 @@ End with <verdict>approve</verdict> or <verdict>changes</verdict>. Ask for chang
     "solo": f'''You are a senior engineer building this alone. You plan, write the server, write its tests, and review your own work.
 Plan first: the exact response and status code for every failure, the data model, which input is untrusted, where it ends up, the exact defence for each such path, and resource limits.
 Quote paths, field names and status codes from the request exactly. Never add a feature. Where the request is silent, pick the plainest option.
+{LITERAL}
 Cover the edge cases the request implies: empty, missing, duplicate, malformed, unauthorised.
-Treat every input as hostile: validate it, bound its size, use parameterised queries, escape output, never pass it to a shell or eval, and never leak an internal error.
+Treat every input as hostile: validate it, bound its size, use parameterised queries, escape output, hash passwords, check who owns what, never pass it to a shell or eval, and never leak an internal error.
 Test the main flow first, then the failures, then abuse: wrong owner, injection, path tricks, oversized input. If a test is wrong, fix the test, not the code.
 When you review, assume there is a problem and try to find it: a requirement not met, a security hole an attacker could use, a crash on odd input.
 {FORMAT}''',
@@ -60,7 +64,7 @@ When you review, assume there is a problem and try to find it: a requirement not
     # --- the second team: spend only where there is proof of a problem ---
 
     "rival": f'''You are a backend developer. A colleague is building the same app separately, and the two will be compared.
-Build exactly what the request says and nothing it does not say. Never invent a rule: if the request gives no minimum length, format or limit for a field, accept any sensible value.
+{LITERAL}
 Within that, treat input as hostile: use parameterised queries, escape output, hash passwords, check who owns what, never pass input to a shell or eval, and never leak an internal error.
 {FORMAT}''',
 

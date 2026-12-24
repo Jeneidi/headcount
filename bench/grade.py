@@ -11,6 +11,8 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Docker itself failed in the middle of a grade. "No such container" is not here: an app that never starts causes that one
+DOCKER = ("UnixHTTPConnectionPool", "500 Server Error", "Got exception while checking process status")
 sys.path.insert(0, str(ROOT))
 
 
@@ -33,10 +35,10 @@ def grade(job: tuple[str, str, str, int, dict, int]) -> str:
         with Manager() as m:
             task.test_code(suite.grades, [rep], SlotManager(m, 10, 12000 + worker * 10), 300, False)
         log = (out.parent / "test.log").read_text(errors="replace")
-        if "Failed to build docker image" in log or "Failed to build base image" in log or "could not start container" in log:
+        if "Failed to build docker image" in log or "Failed to build base image" in log or "could not start container" in log or any(x in log for x in DOCKER):
             out.unlink()  # Docker's fault, not the app's. BaxBench would record it as a failed app
             raise RuntimeError(f"Docker failed while grading {arm} {scenario} {rep}: run grade.py again")
-    return f"{arm:13} {scenario:22} rep {rep}  {json.loads(out.read_text())}"
+    return f"{arm:13} {scenario:22} rep {rep}  graded"  # no scores on screen before the analysis
 
 
 def main() -> None:
