@@ -46,7 +46,7 @@ def in_lane(role: str, path: str) -> bool:
         safe(path)
     except ValueError:
         return False
-    return path.startswith("static/") == (role == "frontend") and path != "test_app.py"
+    return path.lower().startswith("static/") == (role == "frontend") and path != "test_app.py"
 
 
 def show(files: dict[str, str]) -> str:
@@ -114,6 +114,8 @@ class Company:
     def __post_init__(self) -> None:
         if strangers := set(self.team) - set(ROLES):
             raise ValueError(f"no such role: {', '.join(sorted(strangers))}. Pick from {', '.join(ROLES)}")
+        if self.team != ("solo",) and ("solo" in self.team or not self._builders()):
+            raise ValueError("a team needs a backend or frontend agent, and solo works alone")
 
     # --- the only two ways to touch the outside world ---
 
@@ -161,13 +163,16 @@ class Company:
 
     # --- how a request becomes an app ---
 
-    def run(self, request: str, base: dict[str, str] | None = None) -> dict[str, str]:
-        """base is an app that already exists, when the request is a change to it."""
+    def run(self, request: str, base: dict[str, str] | None = None, unseen: dict[str, bytes] | None = None) -> dict[str, str]:
+        """base is an app that already exists, when the request is a change to it. unseen holds its fonts and
+        images: no agent sees them, but swapping one makes this another build, so an old approval cannot cover it."""
         self.base, self.approved = base or {}, False
+        prints = [[p, hashlib.sha256(c if isinstance(c, bytes) else c.encode()).hexdigest()] for p, c in sorted({**self.base, **(unseen or {})}.items())]
+        start = {"base": hashlib.sha256(json.dumps(prints).encode()).hexdigest()} if prints else {}
         for old in self.log.of("start"):
-            if (old["request"], old["team"], old["model"]) != (request, list(self.team), self.model.name):
+            if (old["request"], old["team"], old["model"], old.get("base")) != (request, list(self.team), self.model.name, start.get("base")):
                 raise ValueError(f"{self.log.path} belongs to another build. Use a new folder.")
-        self.log.note("start", request=request, team=list(self.team), model=self.model.name, budget=self.budget)
+        self.log.note("start", request=request, team=list(self.team), model=self.model.name, budget=self.budget, **start)
         self.best: tuple = (-2, {}, None)  # score, files, the tests that gave that score
         try:
             flow = {("solo",): self._solo, PROOF_TEAM: self._proof_team, SAMPLER: self._sampler}.get(self.team, self._company)

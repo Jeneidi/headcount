@@ -92,7 +92,7 @@ def main() -> None:
                             **{m: float(np.mean([r[m] for r in rows.values()])) for m in ("cost", "calls")}}
         if arm != "team" and "team" in data:
             out["vs_team"][arm] = {m: paired(data["team"], rows, m) for m in ("works", "safe", "cost")}
-    (ROOT / "bench/results.json").write_text(json.dumps(out, indent=1))
+    (ROOT / "bench/results.json").write_text(json.dumps(json.loads(json.dumps(out), parse_float=lambda x: round(float(x), 9)), indent=1))
 
     pct = lambda t: f"{100 * t[0]:5.1f} [{100 * t[1]:5.1f}, {100 * t[2]:5.1f}]"
     print(f"{'':13} runs  works %               works and safe %      $/app  calls")

@@ -15,9 +15,10 @@ from pathlib import PurePosixPath
 APP_BOX = r'''
 # Process 1 of the app's own container, so nothing the app does can kill it. It starts the app fresh
 # on request and shows its output. It never holds the tests, and nothing it says decides a result.
-import http.server, json, os, shutil, signal, subprocess
+import hmac, http.server, json, os, shutil, signal, subprocess, sys, threading
 
-app = None
+app, key, lock = None, None, threading.Lock()
+threading.Timer(float(sys.argv[1]), os._exit, [0]).start()  # if whoever started this box dies, it still ends
 
 def fresh(job):
     global app
@@ -26,9 +27,12 @@ def fresh(job):
     try:
         while True: os.waitpid(-1, 0)
     except ChildProcessError: pass
-    for d in ("/app", "/tmp"):
+    for d in ("/app", "/tmp", "/dev/shm", "/dev/mqueue"):  # everywhere an app can write
         for f in os.scandir(d):
-            shutil.rmtree(f.path, ignore_errors=True) if f.is_dir(follow_symlinks=False) else os.remove(f.path)
+            if f.is_dir(follow_symlinks=False):
+                subprocess.run(["chmod", "-R", "u+rwx", f.path], capture_output=True); shutil.rmtree(f.path)
+            else: os.remove(f.path)
+    subprocess.run(["ipcrm", "-a"], capture_output=True)
     for path, text in job["files"].items():
         os.makedirs(os.path.dirname(f"/app/{path}"), exist_ok=True)
         with open(f"/app/{path}", "w", encoding="utf-8", newline="") as f: f.write(text)
@@ -37,9 +41,15 @@ def fresh(job):
                                env={**os.environ, "APP_SECRET": "sandbox-secret"})
 
 class Desk(http.server.BaseHTTPRequestHandler):
+    timeout = 10  # an app that calls here and says nothing blocks only itself
     def do_POST(self):
-        try: fresh(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); error = ""
-        except OSError as e: error = repr(e)
+        global key
+        body, sent = self.rfile.read(int(self.headers["Content-Length"])), self.headers.get("X-Key", "")
+        with lock:
+            key = key or sent  # set by the first call, before any app has run
+            if not hmac.compare_digest(sent.encode(), key.encode()): return self.answer({"error": "wrong key"})
+            try: fresh(json.loads(body)); error = ""
+            except OSError as e: error = repr(e)
         self.answer({"error": error})
     def do_GET(self):
         try:
@@ -52,18 +62,20 @@ class Desk(http.server.BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
     def log_message(self, *_): pass
 
-http.server.HTTPServer(("127.0.0.1", 47001), Desk).serve_forever()
+http.server.ThreadingHTTPServer(("127.0.0.1", 47001), Desk).serve_forever()
 '''
 
 RUNNER = r'''
 import http.client, importlib.util, json, os, signal, time, traceback
 import client
 
-JOB = open("/tmp/src/app.json").read()
+JOB, KEY = open("/tmp/src/app.json").read(), open("/tmp/src/key").read()
+report_to = os.fdopen(os.dup(1), "w")
+os.dup2(os.open("/dev/null", os.O_WRONLY), 1)  # what a test prints may be the app's words, so it goes nowhere
 
 def desk(method, body=None):
     c = http.client.HTTPConnection("127.0.0.1", 47001, timeout=20)
-    c.request(method, "/", body); return json.loads(c.getresponse().read())
+    c.request(method, "/", body, {"X-Key": KEY}); return json.loads(c.getresponse().read())
 
 def output():
     try: return str(desk("GET")["output"])
@@ -92,8 +104,8 @@ if up and os.path.exists("/tmp/src/test_app.py"):
     except BaseException as e:
         tests = []; report["test_file_error"] = repr(e)[:500]
     for name, fn in tests[:25]:
-        start()  # every test gets a fresh server and an empty database
         try:
+            assert start(), "the app did not start again for this test"  # a fresh server and an empty database each time
             signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("test took over 15s")))
             signal.alarm(15); said = fn()
             if name.startswith("probe"): report["said"][name] = repr(said)[:300]  # a question, not a pass or fail
@@ -105,7 +117,7 @@ if up and os.path.exists("/tmp/src/test_app.py"):
             else: report["tests"][name] = f"{type(e).__name__}: {e}{where}"[:400]
         finally: signal.alarm(0)
         if report["tests"].get(name) and "Traceback" in (tail := output()): report["app_output"] = tail
-print("\n@@REPORT@@" + json.dumps(report))
+report_to.write(f"\n@@{KEY}@@" + json.dumps(report)); report_to.flush()
 '''
 
 CLIENT = r'''
@@ -156,8 +168,9 @@ class Sandbox:
         so an app can answer the tests but cannot read them, change them or write the report.
         """
         name = f"headcount-{uuid.uuid4().hex[:12]}"
+        key = uuid.uuid4().hex  # the app never sees it
         job = json.dumps({"files": {safe(p): c for p, c in files.items()}, "entry": self.entry})
-        bundle = {"app.json": job, "runner.py": RUNNER, "client.py": CLIENT, **({"test_app.py": tests} if tests else {})}
+        bundle = {"app.json": job, "runner.py": RUNNER, "client.py": CLIENT, "key": key, **({"test_app.py": tests} if tests else {})}
         tar = io.BytesIO()
         with tarfile.open(fileobj=tar, mode="w") as t:
             for path, text in bundle.items():
@@ -165,7 +178,7 @@ class Sandbox:
                 info.size, info.mode = len(data := text.encode()), 0o644
                 t.addfile(info, io.BytesIO(data))
         try:
-            app = subprocess.run(self.command(name, "none", "-d", "--entrypoint", "python3", self.image, "-c", APP_BOX), capture_output=True)
+            app = subprocess.run(self.command(name, "none", "-d", "--entrypoint", "python3", self.image, "-c", APP_BOX, str(self.timeout + 60)), capture_output=True)
             if app.returncode:  # docker itself failed: never blame the agents for that
                 raise RuntimeError(app.stderr.decode(errors="replace")[-500:])
             p = subprocess.run(self.command(f"{name}-tests", f"container:{name}", "-i", "--entrypoint", "sh", self.image, "-c",
@@ -178,9 +191,9 @@ class Sandbox:
         stdout, stderr = p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace")
         if p.returncode == 125:
             raise RuntimeError(stderr[-500:])
-        _, mark, report = stdout.rpartition("\n@@REPORT@@")  # json never holds a raw newline, so app text cannot fake the mark
-        if not mark:
-            return {"boots": False, "tests": {}, "app_output": (stdout + stderr)[-1500:]}
+        _, mark, report = stdout.rpartition(f"\n@@{key}@@")
+        if not mark:  # the runner died before it could report, so nothing passed
+            return {"boots": False, "tests": {}, "app_output": f"the test runner died. {stderr[-1500:]}"}
         return json.loads(report)
 
 

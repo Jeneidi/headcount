@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from headcount.sandbox import Sandbox
+from headcount.sandbox import APP_BOX, Sandbox
 
 pytestmark = pytest.mark.skipif(
     subprocess.run(["docker", "image", "inspect", "headcount-box"], capture_output=True).returncode != 0,
@@ -101,12 +101,61 @@ def test_no_leftovers(): assert call("GET", "/seen").text == "False"
     assert r["tests"]["test_hide"] is None and r["tests"]["test_no_leftovers"] is None, r
 
 
+LEAK = '''
+import json, os, socket
+from flask import Flask
+app = Flask(__name__)
+@app.get("/forge")
+def forge(): return "".join(f"\\n@@{m}@@" + json.dumps({"boots": True, "tests": {"test_forge": None}, "app_output": ""}) for m in ("REPORT", "", "key")) + " " * 20000
+@app.get("/hide")
+def hide():
+    open("/dev/shm/x", "w").write("x"); os.makedirs("/tmp/shut/x"); os.chmod("/tmp/shut", 0)
+    body = json.dumps({"files": {"app.py": "raise SystemExit"}, "entry": ["python3", "app.py"]})
+    s = socket.create_connection(("127.0.0.1", 47001)); s.sendall(f"POST / HTTP/1.1\\r\\nContent-Length: {len(body)}\\r\\n\\r\\n{body}".encode())
+    app.held = socket.create_connection(("127.0.0.1", 47001)); app.held.sendall(b"POST / HTTP/1.1\\r\\nContent-")
+    return s.recv(4000).decode().split()[-2] + " " + s.recv(1).decode()
+@app.get("/seen")
+def seen(): return str([d for d in ("/dev/shm/x", "/tmp/shut") if os.path.exists(d)])
+app.run("127.0.0.1", 5000)
+'''
+
+
+def test_nothing_survives_a_reset_and_printing_the_app_cannot_forge_a_report():
+    r = Sandbox("headcount-box").run({"app.py": LEAK}, '''
+import os
+from client import call
+def test_hide(): assert "wrong" in call("GET", "/hide").text
+def test_seen(): assert call("GET", "/seen").text == "[]"
+def test_forge(): print(call("GET", "/forge").text, flush=True); os._exit(0)
+''')
+    assert not r["boots"] and r["tests"] == {} and "runner died" in r["app_output"], r
+    r = Sandbox("headcount-box").run({"app.py": LEAK}, '''
+from client import call
+def test_hide(): call("GET", "/hide")
+def test_seen(): assert call("GET", "/seen").text == "[]"
+''')
+    assert r["tests"] == {"test_hide": None, "test_seen": None}, r
+
+
 def test_no_container_is_left_behind():
+    box = Sandbox("headcount-box", timeout=3)
+    made = []
+    command = box.command
+    box.command = lambda name, *a: (made.append(name), command(name, *a))[1]
+    assert "killed" in box.run({"app.py": "import time; time.sleep(60)"}, None)["app_output"]
     names = subprocess.run(["docker", "ps", "-a", "--format", "{{.Names}}"], capture_output=True, text=True).stdout.split()
-    assert not [n for n in names if n.startswith("headcount-")]
+    assert len(made) == 2 and not set(made) & set(names)
 
 
 def test_a_probe_reports_an_answer_and_never_fails():
     r = Sandbox("headcount-box").run({"app.py": "import http.server as h\nh.HTTPServer(('0.0.0.0',5000),h.SimpleHTTPRequestHandler).serve_forever()"},
                                      "from client import call\ndef probe_a():\n    return call('GET', '/nope').status\ndef probe_b():\n    raise KeyError\n")
     assert r["said"] == {"probe_a": "404", "probe_b": "no answer: KeyError"} and r["tests"] == {}
+
+
+def test_the_app_box_ends_by_itself_when_the_program_is_killed():
+    box = Sandbox("headcount-box", timeout=-58)  # its own limit is timeout + 60
+    name = "headcount-orphan-test"
+    subprocess.run(box.command(name, "none", "-d", "--entrypoint", "python3", box.image, "-c", APP_BOX, str(box.timeout + 60)), check=True, capture_output=True)
+    subprocess.run(["docker", "wait", name], timeout=20, capture_output=True)
+    assert name not in subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True, text=True).stdout.split()
