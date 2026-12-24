@@ -249,3 +249,34 @@ def test_replaying_a_missing_log_creates_nothing(tmp_path):
     with pytest.raises(SystemExit):
         main(["replay", str(tmp_path / "typo.jsonl")])
     assert not (tmp_path / "typo.jsonl").exists()
+
+
+def test_an_old_approval_does_not_cover_a_swapped_or_stray_file(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("headcount.cli.ClaudeCLI", lambda name: script(first=GOOD))
+    monkeypatch.setattr("headcount.cli.Sandbox", lambda image: FakeSandbox())
+    (tmp_path / "r.md").write_text("change it")
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / "app.py").write_text("old")
+    (old / "logo.png").write_bytes(b"\xff\0")
+    def build(out="o"):
+        return main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / out), "--team", "backend,qa,reviewer", "--base", str(old), "--deploy", "true"])
+    assert build() == 0 and "no agent reviews logo.png" in capsys.readouterr().out
+    (tmp_path / "o/app/stray.py").write_text("x")
+    with pytest.raises(SystemExit):
+        build()
+    (tmp_path / "o/app/stray.py").unlink()
+    assert build() == 0
+    (old / "logo.png").write_bytes(b"\xfe\0")
+    with pytest.raises(SystemExit):
+        build()
+    (old / "helper.py").write_bytes("# caf\u00e9".encode("latin-1"))
+    with pytest.raises(SystemExit):
+        build("new")
+
+
+@pytest.mark.parametrize("team", ["reviewer", "solo,reviewer", "reviewer,qa"])
+def test_a_team_needs_a_builder(tmp_path, team):
+    (tmp_path / "r.md").write_text("x")
+    with pytest.raises(SystemExit):
+        main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / "o"), "--team", team])

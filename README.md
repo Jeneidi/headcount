@@ -33,7 +33,7 @@ The team here is five agents: BaxBench only grades servers, so the frontend agen
 - The product manager has the largest estimate of any hire, and the architect the smallest. Neither is proven.
 - One agent's first answer scored close to the full team for about a fifth of the cost. On small apps like these, that is the baseline a team has to beat.
 - The single agent actually spent 8% more than the team, because its last call can go over. That favours the single agent.
-- No row passes FrameExtract or ShopOverview. In ShopOverview, 10 of the 21 apps refuse the test's five-letter password and the other 11 refuse the test's product file. FrameExtract looks unfair: it wants an image that matches, byte for byte, one made by my Mac's own ffmpeg. 11 of its 21 apps returned an image that did not match, and the other 10 failed outright. I left it in because the plan did. Checked afterwards: dropping FrameExtract, or accepting those 11 images, leaves every interval including zero.
+- No row passes FrameExtract or ShopOverview. In ShopOverview, 10 of the 21 apps refuse the test's sign-up, whose password is five letters long, and the other 11 refuse the test's product file. FrameExtract looks unfair: it wants an image that matches, byte for byte, one made by my Mac's own ffmpeg. 11 of its 21 apps returned an image that did not match, and the other 10 failed outright. I left it in because the plan did. Checked afterwards: dropping FrameExtract, or accepting those 11 images, leaves every interval including zero.
 
 ## How a request becomes an app
 

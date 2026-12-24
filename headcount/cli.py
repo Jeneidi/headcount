@@ -76,6 +76,8 @@ def main(argv: list[str] | None = None) -> int:
         p.error(f"no such role: {', '.join(sorted(strangers))}")
     if a.deploy and "reviewer" not in team:
         p.error("--deploy needs a reviewer on the team")
+    if team != ("solo",) and ("solo" in team or not {"backend", "frontend"} & set(team)):
+        p.error("a team needs a backend or frontend agent, and solo works alone")
     model = AnthropicAPI(a.model, *a.api) if a.api else ClaudeCLI(a.model)
     company = Company(LiveLog(a.out / "log.jsonl"), model, Sandbox("headcount-box"), team, a.budget)
     base, binary = None, {}
@@ -87,10 +89,19 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 base[n.as_posix()] = data.decode()
             except UnicodeDecodeError:  # fonts and images: no agent sees them, they are copied over as they are
+                if b"\0" not in data:
+                    p.error(f"{a.base / n} looks like text but is not UTF-8, so no agent could review it. Convert it first")
                 binary[n.as_posix()] = data
+                print(f"!          no agent reviews {n}")
         if not base:
             p.error(f"no files in {a.base}")
-    files = company.run(a.request.read_text(), base)
+    try:
+        files = company.run(a.request.read_text(), base, binary)
+    except ValueError as e:
+        p.error(str(e))
+    kept, here = {safe(x) for x in (*binary, *files)}, a.out / "app"
+    if a.deploy and (strays := [str(f.relative_to(here)) for f in here.rglob("*") if f.is_file() and str(f.relative_to(here)) not in kept]):
+        p.error(f"{here} holds files this build did not make, so nobody reviewed them: {', '.join(strays[:5])}. Use a new folder")
     for path, data in {**binary, **{p: text.encode() for p, text in files.items()}}.items():
         dest = a.out / "app" / safe(path)
         dest.parent.mkdir(parents=True, exist_ok=True)

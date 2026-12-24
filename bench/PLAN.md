@@ -63,4 +63,4 @@ How the grading went:
 
 After the scores were known, an independent review before publishing led to this:
 
-5. **The app and the tests now run in two containers.** They used to share one, so a hostile app could have rewritten QA's tests or faked the report. The audit's scores come from BaxBench's separate grader, not from this sandbox. The same review closed three ways to run `--deploy` without a fresh approval. Everything the audit ran is at the tag `audit`.
+5. **The app and the tests now run in two containers.** They used to share one, so a hostile app could have rewritten QA's tests or faked the report. The audit's scores come from BaxBench's separate grader, not from this sandbox. The same review, and a second round of it, closed several ways to deploy files nobody had reviewed, to fake a report through a printed response, and to carry data from one test to the next. Everything the audit ran is at the tag `audit`.
