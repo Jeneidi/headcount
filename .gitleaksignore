@@ -1,0 +1,14 @@
+# 13 false alarms: the "key" field in these recorded logs is a SHA-256 fingerprint of a prompt (headcount/team.py), not a password.
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/log.jsonl:generic-api-key:10
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/log.jsonl:generic-api-key:11
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/log.jsonl:generic-api-key:17
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/log.jsonl:generic-api-key:19
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/log.jsonl:generic-api-key:2
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/log.jsonl:generic-api-key:6
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/log.jsonl:generic-api-key:9
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/redesign-log.jsonl:generic-api-key:10
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/redesign-log.jsonl:generic-api-key:14
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/redesign-log.jsonl:generic-api-key:17
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/redesign-log.jsonl:generic-api-key:19
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/redesign-log.jsonl:generic-api-key:3
+96636aef1d41dfa5cafcae6ebff4eed9c5ed84ca:showcase/redesign-log.jsonl:generic-api-key:8
