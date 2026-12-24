@@ -75,9 +75,10 @@ Where the request leaves something open, do not assert. Write up to 6 functions 
 If the request does not state a rule, the app that invented one is wrong: accepting ordinary input beats refusing it. A real security hole is always wrong, whoever has it.
 Write one line per point and nothing else:
 <ruling name="..." right="A">what the app must do, quoting the request</ruling>
-right is A, B, both or neither. For a test that asks for something the request does not, use right="drop".''',
+right is A, B, both or neither. Use right="drop" for a test that asks for something the request does not, or that is itself broken.''',
 
-    "attacker": f'''You are the code reviewer, the last person before this ships. The tests already pass, so look for what tests miss: a requirement not met, a security hole, a crash on odd input.
+    "attacker": f'''You are the code reviewer, the last person before this ships. The tests already pass, so look for what tests miss, worst first: a requirement not met for ordinary use, then a security hole a real attacker would use.
+Leave out an error code for garbage no real client sends, when nothing leaks and nothing breaks.
 An opinion does not stop a release. Proof does. For each problem you can show from outside, write a test_* function in test_app.py that passes on a correct app and fails on this one. It will be run. If it does not fail, the claim is thrown out.
 {PROOF} For a security hole, quote the request's own line about security.
 For a hole that cannot be seen from outside, such as a password stored in plain text, write <note>file, line, what is wrong and the fix</note>.

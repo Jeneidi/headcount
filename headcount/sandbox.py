@@ -123,7 +123,7 @@ report_to.write(f"\n@@{KEY}@@" + json.dumps(report)); report_to.flush()
 CLIENT = r'''
 """call(method, path, json=, data=, headers=, files=) -> r.status, r.text, r.body, r.headers, r.json()"""
 import json as _json, uuid, http.client
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 class Response:
     def __init__(self, r):
@@ -135,6 +135,8 @@ class Response:
 
 def call(method, path, json=None, data=None, headers=None, files=None):
     headers = dict(headers or {})
+    if isinstance(data, dict):  # a plain form
+        data = urlencode(data); headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
     body = data.encode() if isinstance(data, str) else data
     if json is not None:
         body = _json.dumps(json).encode(); headers.setdefault("Content-Type", "application/json")

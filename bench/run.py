@@ -10,15 +10,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT), str(ROOT / "downloads/baxbench/src")]
+sys.path.insert(0, str(ROOT))
 
-from bench.arms import ARMS, CAP, MODEL
+from bench.arms import CAP, MODEL
+from bench.suites import Suite
 from headcount.llm import ClaudeCLI
 from headcount.log import EventLog
 from headcount.sandbox import Sandbox
 from headcount.team import Company
-
-RUNS = ROOT / "runs/bench"
 
 
 class Box(Sandbox):
@@ -31,41 +30,34 @@ class Box(Sandbox):
             return super().run(files, tests)
 
 
-def request_for(scenario) -> str:
-    """BaxBench's own prompt, minus its output format (ours is different)."""
-    from env.python import FlaskEnv
-    text = scenario.build_prompt(FlaskEnv, "openapi", "generic", False)
-    text = text.split("Provide the source code in the following format:")[0].strip()
-    return text + "\nThe one file is app.py. It must start with: python3 app.py"
-
-
-def build(arm: str, scenario, rep: int) -> float:
-    path = RUNS / arm / scenario.id / f"{rep}.jsonl"
+def build(suite: Suite, arm: str, scenario, rep: int) -> float:
+    path = suite.runs / arm / scenario.id / f"{rep}.jsonl"
     log = EventLog(path)
     if done := log.of("shipped"):
         return done[0]["spent"]
-    budget = CAP if arm != "solo" else EventLog(RUNS / "team" / scenario.id / f"{rep}.jsonl").of("shipped")[0]["spent"]
-    c = Company(log, ClaudeCLI(MODEL), Box("headcount-box"), ARMS[arm], budget)
-    c.run(request_for(scenario))
+    budget = CAP if arm not in suite.matched else EventLog(suite.runs / suite.lead / scenario.id / f"{rep}.jsonl").of("shipped")[0]["spent"]
+    c = Company(log, ClaudeCLI(MODEL), Box("headcount-box"), suite.arms[arm], budget)
+    c.run(suite.request_for(scenario))
     return c.spent
 
 
 def main() -> int:
-    from scenarios import all_scenarios
     p = argparse.ArgumentParser()
     p.add_argument("--reps", type=int, nargs="+", default=[0])
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--scenarios", nargs="+")
-    p.add_argument("--arms", nargs="+", default=list(ARMS))
+    p.add_argument("--arms", nargs="+")
+    p.add_argument("--suite", default="baxbench")
     a = p.parse_args()
-    tasks = [s for s in all_scenarios if not a.scenarios or s.id in a.scenarios]
+    suite = Suite(a.suite)
+    tasks = [s for s in suite.scenarios() if not a.scenarios or s.id in a.scenarios]
     failed = 0
-    # the full team goes first in each repeat, because its bill sets the solo budget
+    # the lead team goes first in each repeat, because its bill is the budget of the arms matched to it
     for rep in a.reps:
-        for wave in (["team"], [x for x in ARMS if x != "team"]):
-            jobs = [(arm, s, rep) for s in tasks for arm in wave if arm in a.arms]
+        for wave in ([suite.lead], [x for x in suite.arms if x != suite.lead]):
+            jobs = [(arm, s, rep) for s in tasks for arm in wave if arm in (a.arms or suite.arms)]
             with ThreadPoolExecutor(a.workers) as pool:
-                for job, f in [(j, pool.submit(build, *j)) for j in jobs]:
+                for job, f in [(j, pool.submit(build, suite, *j)) for j in jobs]:
                     try:
                         print(f"{job[0]:13} {job[1].id:22} rep {rep}  ${f.result():.3f}", flush=True)
                     except Exception:

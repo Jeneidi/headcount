@@ -366,21 +366,21 @@ class Company:
             text = self.ask("attacker", f"{brief}\n\n# Code\n{show(files)}")
             approves = text.rstrip().endswith("<verdict>approve</verdict>")
             self.log.note("verdict", approved=approves, text=text)
-            if approves:
-                self.approved = not self._losses(report, expected)
+            hits, notes, refuted = {}, [], approves
+            if not approves:
+                attacks, dropped = proven(parse_files(text).get("test_app.py"), request, ("test",))
+                self.log.note("unproven", role="attacker", tests=dropped)
+                if attacks:
+                    trial = self.check(files, attacks)
+                    hits = {n: e for n, e in trial["tests"].items() if e}
+                    refuted = trial["boots"] and not trial.get("test_file_error") and not dropped  # every claim was really tried
+                notes = re.findall(r"<note>(.*?)</note>", text, re.S)
+                self.log.note("attacks", worked=sorted(hits), notes=len(notes))
+            if not hits and not notes:  # nothing to fix. Shipping without a real yes still leaves it unapproved
+                self.approved = refuted and not self._losses(report, expected)
                 self.move("done")
                 return
             if last:
-                return
-            attacks, dropped = proven(parse_files(text).get("test_app.py"), request, ("test",))
-            self.log.note("unproven", role="attacker", tests=dropped)
-            hits = {}
-            if attacks:
-                hits = {n: e for n, e in self.check(files, attacks)["tests"].items() if e}
-            notes = re.findall(r"<note>(.*?)</note>", text, re.S)
-            self.log.note("attacks", worked=sorted(hits), notes=len(notes))
-            if not hits and not notes:
-                self.move("done")
                 return
             self.move("fixing")
             why = "\n\n".join([f"## {n}\n{bodies(attacks, [n])}\nYour app: {e}" for n, e in hits.items()] + [f"## Seen in the code\n{n.strip()}" for n in notes])

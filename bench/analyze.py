@@ -1,13 +1,15 @@
 """What is each hire worth? Turns grades into differences with honest error bars.
 
-    python bench/analyze.py            # prints the table, writes bench/results.json
+    python bench/analyze.py                   # the first audit: prints the table, writes bench/results.json
+    python bench/analyze.py --suite unseen    # the second team, on 40 apps nobody had looked at
 
-With the raw runs on disk it also writes every grade to bench/grades.csv. Without them it reads that file.
+With the raw runs on disk it also writes every grade to a csv file. Without them it reads that file.
 
 The unit is the app, not the run: repeats of one app are not independent, so the
 bootstrap resamples whole apps (a cluster bootstrap) and every comparison is
 paired, the same app and repeat with and without the hire.
 """
+import argparse
 import csv
 import json
 import sys
@@ -16,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
+LEAD, FOLDER = "team", ""
 RUNS, GRADES, TABLE = ROOT / "runs/bench", ROOT / "runs/grades", ROOT / "bench/grades.csv"
 ARMS = ["one_shot", "solo", "team", "no_pm", "no_architect", "no_qa", "no_reviewer"]
 DRAWS = 10_000
@@ -74,33 +77,41 @@ def paired(a: dict, b: dict, metric: str, seed: int = 0) -> tuple[float, float, 
 
 
 def main() -> None:
-    reps = {int(x) for x in sys.argv[1:]} or {0, 1, 2}
+    global LEAD, FOLDER, RUNS, GRADES, TABLE, ARMS
+    p = argparse.ArgumentParser()
+    p.add_argument("reps", type=int, nargs="*")
+    p.add_argument("--suite", choices=["baxbench", "unseen"], default="baxbench")
+    a = p.parse_args()
+    reps = set(a.reps) or {0, 1, 2}
+    if a.suite == "unseen":
+        LEAD, FOLDER, ARMS = "proof", "unseen_", ["one_shot", "solo", "best_of", "team", "proof"]
+        RUNS, GRADES, TABLE = ROOT / "runs/unseen_bench", ROOT / "runs/unseen_grades", ROOT / "bench/unseen_grades.csv"
     data = {k: v for k, v in (load if GRADES.exists() else load_table)(reps).items() if v}
-    apps = {p.parts[-2] for p in (RUNS / "team").glob("*/*.jsonl")} or {app for app, _ in data["team"]}
+    apps = {p.parts[-2] for p in (RUNS / LEAD).glob("*/*.jsonl")} or {app for app, _ in data[LEAD]}
     everything = {(app, rep) for app in apps for rep in reps}
     missing = [f"{arm} {app} {rep}" for arm in ARMS for app, rep in sorted(everything - data.get(arm, {}).keys())]
     if missing:
         sys.exit(f"{len(missing)} results missing, so there is no fair comparison yet: {missing[:8]}")
     if GRADES.exists() and reps == {0, 1, 2}:
         save_table(data)
-    out: dict = {"reps": sorted(reps), "arms": {}, "vs_team": {},
-                 "solo_overspend": paired(data["solo"], data["team"], "cost")[0] / np.mean([r["cost"] for r in data["team"].values()])}
+    out: dict = {"reps": sorted(reps), "arms": {}, f"vs_{LEAD}": {},
+                 "solo_overspend": paired(data["solo"], data[LEAD], "cost")[0] / np.mean([r["cost"] for r in data[LEAD].values()])}
     for arm, rows in data.items():
         apps = sorted({a for a, _ in rows})
         out["arms"][arm] = {"runs": len(rows), "apps": len(apps),
                             **{m: interval(per_app(rows, m, apps)) for m in ("works", "safe")},
                             **{m: float(np.mean([r[m] for r in rows.values()])) for m in ("cost", "calls")}}
-        if arm != "team" and "team" in data:
-            out["vs_team"][arm] = {m: paired(data["team"], rows, m) for m in ("works", "safe", "cost")}
-    (ROOT / "bench/results.json").write_text(json.dumps(json.loads(json.dumps(out), parse_float=lambda x: round(float(x), 9)), indent=1))
+        if arm != LEAD:
+            out[f"vs_{LEAD}"][arm] = {m: paired(data[LEAD], rows, m) for m in ("works", "safe", "cost")}
+    (ROOT / f"bench/{FOLDER}results.json").write_text(json.dumps(json.loads(json.dumps(out), parse_float=lambda x: round(float(x), 9)), indent=1))
 
     pct = lambda t: f"{100 * t[0]:5.1f} [{100 * t[1]:5.1f}, {100 * t[2]:5.1f}]"
     print(f"{'':13} runs  works %               works and safe %      $/app  calls")
     for arm, r in out["arms"].items():
         print(f"{arm:13} {r['runs']:4}  {pct(r['works'])}  {pct(r['safe'])}  {r['cost']:.3f}  {r['calls']:4.1f}")
-    print(f"\nsolo spent {100 * out['solo_overspend']:.0f}% more than the team")
-    print("\nfull team minus the other arm, in points (paired, 95% interval over apps)")
-    for arm, r in out["vs_team"].items():
+    print(f"\nsolo spent {100 * out['solo_overspend']:.0f}% more than the {LEAD} team")
+    print(f"\n{LEAD} minus the other arm, in points (paired, 95% interval over apps)")
+    for arm, r in out[f"vs_{LEAD}"].items():
         print(f"{arm:13}       {pct(r['works'])}  {pct(r['safe'])}  {r['cost'][0]:+.3f}")
 
 

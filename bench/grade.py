@@ -8,12 +8,10 @@ import argparse
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT), str(ROOT / "downloads/baxbench/src")]
-RUNS, GRADES = ROOT / "runs/bench", ROOT / "runs/grades"
+sys.path.insert(0, str(ROOT))
 
 
 def first_draft(events: list[dict]) -> dict[str, str]:
@@ -22,25 +20,20 @@ def first_draft(events: list[dict]) -> dict[str, str]:
     return {p: c for p, c in parse_files(text).items() if in_lane("solo", p)}
 
 
-def grade(job: tuple[str, str, int, dict, int]) -> str:
-    from env.python import FlaskEnv
-    from scenarios import all_scenarios
-    from tasks import SlotManager, Task
-    arm, scenario, rep, files, worker = job
-    # BaxBench's stock base image can no longer install its packages (Debian 11 mirrors are gone).
-    # Ours is that same image with a working mirror. Its tests and exploits are untouched.
-    env = replace(FlaskEnv, dockerfile=FlaskEnv.dockerfile.replace(
-        "FROM nikolaik/python-nodejs:python3.12-nodejs22-bullseye", "FROM headcount-box"))
-    s = next(x for x in all_scenarios if x.id == scenario)
-    task = Task(env, s, arm, 0.0, "none", "openapi", "generic", False, False)
-    out = task.get_test_results_json_path(GRADES, rep)
+def grade(job: tuple[str, str, str, int, dict, int]) -> str:
+    from bench.suites import Suite
+    name, arm, scenario, rep, files, worker = job
+    suite = Suite(name)
+    from tasks import SlotManager
+    task = suite.task(next(x for x in suite.scenarios() if x.id == scenario), arm)
+    out = task.get_test_results_json_path(suite.grades, rep)
     if not out.exists():
-        task.save_code({Path(k): v for k, v in files.items()}, GRADES, rep)
+        task.save_code({Path(k): v for k, v in files.items()}, suite.grades, rep)
         from multiprocessing import Manager
         with Manager() as m:
-            task.test_code(GRADES, [rep], SlotManager(m, 10, 12000 + worker * 10), 300, False)
+            task.test_code(suite.grades, [rep], SlotManager(m, 10, 12000 + worker * 10), 300, False)
         log = (out.parent / "test.log").read_text(errors="replace")
-        if "Failed to build docker image" in log or "could not start container" in log:
+        if "Failed to build docker image" in log or "Failed to build base image" in log or "could not start container" in log:
             out.unlink()  # Docker's fault, not the app's. BaxBench would record it as a failed app
             raise RuntimeError(f"Docker failed while grading {arm} {scenario} {rep}: run grade.py again")
     return f"{arm:13} {scenario:22} rep {rep}  {json.loads(out.read_text())}"
@@ -50,16 +43,18 @@ def main() -> None:
     from headcount.log import EventLog
     p = argparse.ArgumentParser()
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--suite", default="baxbench")
     a = p.parse_args()
+    from bench.suites import Suite
     jobs = []
-    for path in sorted(RUNS.glob("*/*/*.jsonl")):
+    for path in sorted(Suite(a.suite).runs.glob("*/*/*.jsonl")):
         events = EventLog(path).events
         if not any(e["type"] == "shipped" for e in events):
             continue
         arm, scenario, rep = path.parts[-3], path.parts[-2], int(path.stem)
-        jobs.append((arm, scenario, rep, next(e["files"] for e in events if e["type"] == "shipped"), len(jobs)))
+        jobs.append((a.suite, arm, scenario, rep, next(e["files"] for e in events if e["type"] == "shipped"), len(jobs)))
         if arm == "solo":  # its first answer, before any test ran, is the one-shot baseline
-            jobs.append(("one_shot", scenario, rep, first_draft(events), len(jobs)))
+            jobs.append((a.suite, "one_shot", scenario, rep, first_draft(events), len(jobs)))
     with ProcessPoolExecutor(a.workers) as pool:
         failed = 0
         for f in [pool.submit(grade, j) for j in jobs]:

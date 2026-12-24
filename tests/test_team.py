@@ -327,10 +327,10 @@ def test_a_patch_that_does_not_help_is_thrown_away_at_once(tmp_path):
     assert [e["kept"] for e in c.log.of("patch")] == [False]
 
 
-def test_a_reviewer_claim_that_does_not_reproduce_costs_no_fix(tmp_path):
+def test_a_reviewer_claim_that_does_not_reproduce_blocks_nothing(tmp_path):
     attack = '<file path="test_app.py">\ndef test_attack():\n    """The name must not be empty."""\n    assert 1\n</file><verdict>changes</verdict>'
     c, _, model = proof(tmp_path, {"strict": {"said": "201"}, "plain": {"said": "201"}}, {**SAYS, "You are the code reviewer": attack})
-    assert c.run(REQ) == {"app.py": "strict\n"} and model.calls == 4 and not c.approved
+    assert c.run(REQ) == {"app.py": "strict\n"} and model.calls == 4 and c.approved
 
 
 def test_an_attack_that_works_must_be_closed(tmp_path):
@@ -378,3 +378,17 @@ def test_a_team_needs_a_builder(tmp_path, team):
     (tmp_path / "r.md").write_text("x")
     with pytest.raises(SystemExit):
         main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / "o"), "--team", team])
+
+
+def test_a_hole_the_reviewer_can_only_see_in_the_code_blocks_approval_until_fixed(tmp_path):
+    says = {**SAYS, "You are the code reviewer": "<note>app.py line 1: plain text password</note><verdict>changes</verdict>"}
+    c, _, _ = proof(tmp_path, {"strict": {"said": "201"}, "plain": {"said": "201"}}, says)
+    c.run(REQ)
+    assert not c.approved
+
+
+def test_an_objection_without_proof_costs_nothing_but_is_not_an_approval(tmp_path):
+    vague = '<file path="test_app.py">\ndef test_attack():\n    """I just do not like it."""\n    assert 1\n</file><verdict>changes</verdict>'
+    c, _, model = proof(tmp_path, {"strict": {"said": "201"}, "plain": {"said": "201"}}, {**SAYS, "You are the code reviewer": vague})
+    c.run(REQ)
+    assert model.calls == 4 and not c.approved
