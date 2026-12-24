@@ -61,6 +61,6 @@ How the grading went:
 
 4. **Grading ran in five separate parts.** The first attempt ran several memory-hungry FrameExtract exploits at once and the laptop killed the graders, so the rest was graded in parts, one app at a time in each, with the same `grade()` function. Grades lost to a Docker error, and one grader that froze for 38 minutes, were graded again as the rules above say. Before any score was seen, I checked that all 616 grades (588 plus 28 pilots) ran in an image holding their own code, and that the ten apps that never started also exit when started alone.
 
-After the scores were known, an independent review before publishing led to this:
+After the scores were known, an independent AI review before publishing led to this:
 
 5. **The app and the tests now run in two containers.** They used to share one, so a hostile app could have rewritten QA's tests or faked the report. The audit's scores come from BaxBench's separate grader, not from this sandbox. The same review, and a second round of it, closed several ways to deploy files nobody had reviewed, to fake a report through a printed response, and to carry data from one test to the next. Everything the audit ran is at the tag `audit`.

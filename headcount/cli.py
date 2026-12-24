@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from .llm import AnthropicAPI, ClaudeCLI
@@ -58,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="use the Anthropic API instead of Claude Code, with your model's list price per million tokens")
     b.add_argument("--budget", type=float, default=1.0, help="US dollars at list price")
     b.add_argument("--base", type=Path, help="folder of an existing app this request changes")
-    b.add_argument("--deploy", help="shell command to run in the app folder, only if the reviewer approved")
+    b.add_argument("--deploy", help="shell command to run in a fresh copy of the app, only if the reviewer approved")
     r = sub.add_parser("replay")
     r.add_argument("log", type=Path)
     a = p.parse_args(argv)
@@ -89,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 base[n.as_posix()] = data.decode()
             except UnicodeDecodeError:  # fonts and images: no agent sees them, they are copied over as they are
-                if b"\0" not in data:
+                if b"\0" not in data or n.suffix in (".py", ".js", ".html", ".css", ".json", ".sh"):
                     p.error(f"{a.base / n} looks like text but is not UTF-8, so no agent could review it. Convert it first")
                 binary[n.as_posix()] = data
                 print(f"!          no agent reviews {n}")
@@ -99,17 +100,19 @@ def main(argv: list[str] | None = None) -> int:
         files = company.run(a.request.read_text(), base, binary)
     except ValueError as e:
         p.error(str(e))
-    kept, here = {safe(x) for x in (*binary, *files)}, a.out / "app"
-    if a.deploy and (strays := [str(f.relative_to(here)) for f in here.rglob("*") if f.is_file() and str(f.relative_to(here)) not in kept]):
-        p.error(f"{here} holds files this build did not make, so nobody reviewed them: {', '.join(strays[:5])}. Use a new folder")
-    for path, data in {**binary, **{p: text.encode() for p, text in files.items()}}.items():
-        dest = a.out / "app" / safe(path)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(data)
+    def write(folder: Path) -> None:
+        for path, data in {**binary, **{p: text.encode() for p, text in files.items()}}.items():
+            dest = folder / safe(path)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+
+    write(a.out / "app")
     done = company.approved
     print(f"{'approved' if done else 'NOT approved: best version kept'}, ${company.spent:.4f}, {a.out / 'app'}")
     if done and a.deploy:
-        code = subprocess.run(a.deploy, shell=True, cwd=a.out / "app").returncode
+        with tempfile.TemporaryDirectory() as fresh:  # only what this build made, whatever else is lying in out/app
+            write(Path(fresh) / "app")
+            code = subprocess.run(a.deploy, shell=True, cwd=Path(fresh) / "app").returncode
         company.log.append("deploy", command=a.deploy, exit_code=code)
         return code
     return 0 if done else 1

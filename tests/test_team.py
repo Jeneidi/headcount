@@ -236,8 +236,8 @@ def test_deploy_runs_only_after_an_approval_and_binary_files_survive(tmp_path, m
     (tmp_path / "old").mkdir()
     (tmp_path / "old/app.py").write_text("old")
     (tmp_path / "old/font.woff2").write_bytes(b"\xff\xfe\x00")
-    main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / "o"), "--team", "backend,qa,reviewer", "--base", str(tmp_path / "old"), "--deploy", "touch deployed"])
-    assert (tmp_path / "o/app/deployed").exists() == deployed
+    main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / "o"), "--team", "backend,qa,reviewer", "--base", str(tmp_path / "old"), "--deploy", f"ls > {tmp_path}/deployed"])
+    assert (tmp_path / "deployed").exists() == deployed
     assert (tmp_path / "o/app/font.woff2").read_bytes() == b"\xff\xfe\x00"
 
 
@@ -260,13 +260,10 @@ def test_an_old_approval_does_not_cover_a_swapped_or_stray_file(tmp_path, monkey
     (old / "app.py").write_text("old")
     (old / "logo.png").write_bytes(b"\xff\0")
     def build(out="o"):
-        return main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / out), "--team", "backend,qa,reviewer", "--base", str(old), "--deploy", "true"])
+        return main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / out), "--team", "backend,qa,reviewer", "--base", str(old), "--deploy", f"ls > {tmp_path}/shipped"])
     assert build() == 0 and "no agent reviews logo.png" in capsys.readouterr().out
     (tmp_path / "o/app/stray.py").write_text("x")
-    with pytest.raises(SystemExit):
-        build()
-    (tmp_path / "o/app/stray.py").unlink()
-    assert build() == 0
+    assert build() == 0 and (tmp_path / "shipped").read_text().split() == ["app.py", "logo.png"]
     (old / "logo.png").write_bytes(b"\xfe\0")
     with pytest.raises(SystemExit):
         build()
