@@ -83,25 +83,28 @@ for _ in range(100):
     try: desk("GET"); break
     except OSError: time.sleep(0.1)
 up = start()
-report = {"boots": up, "tests": {}, "app_output": output()}
+report = {"boots": up, "tests": {}, "said": {}, "app_output": output()}
 if up and os.path.exists("/tmp/src/test_app.py"):
     try:
         spec = importlib.util.spec_from_file_location("test_app", "/tmp/src/test_app.py")
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        tests = [(n, f) for n, f in vars(mod).items() if n.startswith("test") and callable(f)]
+        tests = [(n, f) for n, f in vars(mod).items() if n.startswith(("test", "probe")) and callable(f)]
     except BaseException as e:
         tests = []; report["test_file_error"] = repr(e)[:500]
     for name, fn in tests[:25]:
         start()  # every test gets a fresh server and an empty database
         try:
             signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("test took over 15s")))
-            signal.alarm(15); fn(); report["tests"][name] = None
+            signal.alarm(15); said = fn()
+            if name.startswith("probe"): report["said"][name] = repr(said)[:300]  # a question, not a pass or fail
+            else: report["tests"][name] = None
         except BaseException as e:
             tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("test_app.py")]
             where = f" at: {tb[-1].line}" if tb else ""
-            report["tests"][name] = f"{type(e).__name__}: {e}{where}"[:400]
+            if name.startswith("probe"): report["said"][name] = f"no answer: {type(e).__name__}"
+            else: report["tests"][name] = f"{type(e).__name__}: {e}{where}"[:400]
         finally: signal.alarm(0)
-        if report["tests"][name] and "Traceback" in (tail := output()): report["app_output"] = tail
+        if report["tests"].get(name) and "Traceback" in (tail := output()): report["app_output"] = tail
 print("\n@@REPORT@@" + json.dumps(report))
 '''
 

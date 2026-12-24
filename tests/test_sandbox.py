@@ -104,3 +104,9 @@ def test_no_leftovers(): assert call("GET", "/seen").text == "False"
 def test_no_container_is_left_behind():
     names = subprocess.run(["docker", "ps", "-a", "--format", "{{.Names}}"], capture_output=True, text=True).stdout.split()
     assert not [n for n in names if n.startswith("headcount-")]
+
+
+def test_a_probe_reports_an_answer_and_never_fails():
+    r = Sandbox("headcount-box").run({"app.py": "import http.server as h\nh.HTTPServer(('0.0.0.0',5000),h.SimpleHTTPRequestHandler).serve_forever()"},
+                                     "from client import call\ndef probe_a():\n    return call('GET', '/nope').status\ndef probe_b():\n    raise KeyError\n")
+    assert r["said"] == {"probe_a": "404", "probe_b": "no answer: KeyError"} and r["tests"] == {}

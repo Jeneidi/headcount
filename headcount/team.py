@@ -5,6 +5,7 @@ only after the sandbox has run the tests and the reviewer has signed off.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import re
@@ -20,6 +21,8 @@ from .roles import ROLES, TESTS
 from .sandbox import Sandbox, safe
 
 FULL_TEAM = ("pm", "architect", "backend", "qa", "reviewer")
+PROOF_TEAM = ("backend", "rival", "prover", "referee", "attacker")  # see _proof_team
+SAMPLER = ("prover", "backend")  # no teamwork: draft after draft until the money is gone, best one ships
 
 
 class OutOfBudget(Exception):
@@ -61,6 +64,35 @@ def problems(report: dict) -> str:
         return ""
     trace = report["app_output"] if "Traceback" in report["app_output"] else ""
     return f"{len(bad)} of {len(report['tests'])} tests fail.\n" + "\n".join(bad) + (f"\nServer log:\n{trace}" if trace else "")
+
+
+def proven(tests: str | None, request: str, kinds: tuple[str, ...] = ("test", "probe")) -> tuple[str, list[str]]:
+    """Keep only the tests that quote a real line of the request. Returns the kept file and the dropped names."""
+    def flat(s: str) -> str:
+        return re.sub(r"\W+", " ", s).strip().lower()
+    try:
+        tree = ast.parse(tests or "")
+    except (SyntaxError, ValueError):
+        return "", ["the whole file: it is not valid Python"]
+    source, kept, dropped = flat(request), [], []
+    for node in tree.body:
+        name = getattr(node, "name", "")
+        if isinstance(node, ast.FunctionDef) and name.startswith(("test", "probe")):
+            quote = flat(ast.get_docstring(node) or "")
+            quoted = len(quote) >= 10 and quote in source
+            if not name.startswith(kinds) or (name.startswith("test") and not quoted):
+                dropped.append(name)
+                continue
+        kept.append(node)
+    return ast.unparse(ast.Module(kept, [])), dropped
+
+
+def without(tests: str, names: set[str]) -> str:
+    return ast.unparse(ast.Module([n for n in ast.parse(tests).body if getattr(n, "name", "") not in names], []))
+
+
+def bodies(tests: str, names: list[str]) -> str:
+    return "\n\n".join(ast.unparse(n) for n in ast.parse(tests).body if getattr(n, "name", "") in names)
 
 
 @dataclass
@@ -138,7 +170,8 @@ class Company:
         self.log.note("start", request=request, team=list(self.team), model=self.model.name, budget=self.budget)
         self.best: tuple = (-2, {}, None)  # score, files, the tests that gave that score
         try:
-            self._solo(request) if self.team == ("solo",) else self._company(request)
+            flow = {("solo",): self._solo, PROOF_TEAM: self._proof_team, SAMPLER: self._sampler}.get(self.team, self._company)
+            flow(request)
         except OutOfBudget:
             self.log.note("out_of_budget")
         files = self.best[1]
@@ -226,6 +259,150 @@ class Company:
                     self.say("qa", role, parse_messages(answer, role))
                     tests = parse_files(answer).get("test_app.py", tests)
         self.log.note("out_of_rounds")
+
+    # --- the second team ---
+
+    @staticmethod
+    def _losses(report: dict, expected: dict[str, str]) -> list[str]:
+        """What this version still gets wrong: failed tests, and probes answered against a ruling."""
+        if not report["boots"]:
+            return ["the app does not start", *report["tests"], *expected] * 9  # worse than any app that runs
+        return [n for n, err in report["tests"].items() if err] + [n for n, a in expected.items() if report["said"].get(n) != a]
+
+    def _proof_team(self, request: str) -> None:
+        """Two apps, built apart. Money goes only where they disagree or where someone proves a fault.
+
+        A test needs a real quote from the request, a reviewer needs an attack that works, and a fix is kept
+        only if it leaves fewer faults than before. So no agent's opinion alone can cost a round.
+        """
+        brief = f"# Request\n{request}"
+        code = f"\n\n# The app as it is today\n{show(self.base)}" if self.base else ""
+        self.move("building")
+        makers = ("backend", "rival", "prover")
+        with ThreadPoolExecutor(3) as pool:
+            texts = dict(zip(makers, pool.map(lambda r: self.ask(r, f"{brief}{'' if r == 'prover' else code}\n\nDo your part now."), makers)))
+        apps: dict[str, dict[str, str]] = {}
+        for side, role in (("A", "backend"), ("B", "rival")):
+            apps[side] = dict(self.base)
+            self._commit(role, texts[role], apps[side])
+        self.best = (0, apps["A"], None)
+        tests, dropped = proven(parse_files(texts["prover"]).get("test_app.py"), request)
+        self.log.note("unproven", role="prover", tests=dropped)
+
+        self.move("testing")
+        reports = {side: self.check(files, tests) for side, files in apps.items()}
+        if any(r.get("test_file_error") for r in reports.values()):  # one chance to repair the file, then go on without it
+            wrong = next(r["test_file_error"] for r in reports.values() if r.get("test_file_error"))
+            again = self.ask("prover", f"{brief}\n\n# Your tests\n{tests}\n\n# Result\n{wrong}\n\nWrite the corrected file.")
+            tests, _ = proven(parse_files(again).get("test_app.py"), request)
+            reports = {side: self.check(files, tests) for side, files in apps.items()}
+        a, b = reports["A"], reports["B"]
+
+        expected: dict[str, str] = {}
+        rulings: dict[str, str] = {}
+        if a["boots"] and b["boots"]:
+            open_points = [n for n in a["tests"] if a["tests"][n] or b["tests"].get(n)] + [n for n in a["said"] if a["said"][n] != b["said"].get(n)]
+            if open_points:
+                self.move("ruling")
+                def saw(r: dict, n: str) -> str:
+                    return r["said"].get(n) or r["tests"].get(n) or "passes"
+                points = "\n\n".join(f"## {n}\n{bodies(tests, [n])}\nA: {saw(a, n)}\nB: {saw(b, n)}" for n in open_points)
+                text = self.ask("referee", f"{brief}\n\n# Points to rule on\n{points}")
+                self.say("referee", "everyone", text)
+                drop = set()
+                for name, right, why in re.findall(r'<ruling name="(\w+)" right="(\w+)">(.*?)</ruling>', text, re.S):
+                    if name not in open_points:
+                        continue
+                    if right == "drop":
+                        drop.add(name)
+                    elif name in a["said"] and right in ("A", "B"):
+                        expected[name] = reports[right]["said"].get(name, "")
+                    rulings[name] = why.strip()
+                if drop:
+                    tests = without(tests, drop)
+                    reports = {side: {**r, "tests": {n: e for n, e in r["tests"].items() if n not in drop}} for side, r in reports.items()}
+        side = min("AB", key=lambda s: len(self._losses(reports[s], expected)))  # a tie goes to A
+        role, files = {"A": "backend", "B": "rival"}[side], apps[side]
+        self.log.note("picked", app=side, losses={s: len(self._losses(r, expected)) for s, r in reports.items()})
+        report = reports[side]
+
+        def faults(r: dict) -> str:
+            if not r["boots"]:
+                return problems(r)
+            lost = self._losses(r, expected)
+            return "\n\n".join(f"## {n}\n{bodies(tests, [n])}\nYour app: {r['said'].get(n) or r['tests'].get(n)}\n{('Ruling: ' + rulings[n]) if n in rulings else ''}" for n in lost)
+
+        def fix(why: str, rounds: int) -> None:
+            """Patch, re-run, keep the patch only if it has fewer faults. Stop as soon as a patch does not help."""
+            nonlocal files, report
+            for _ in range(rounds):
+                self.move("fixing")
+                text = self.ask(role, f"{brief}\n\n# Code now\n{show(files)}\n\n# Proven faults\n{why}\n\nFix these and change nothing else.")
+                new = dict(files)
+                self._commit(role, text, new)
+                self.move("testing")
+                after = self.check(new, tests)
+                better = len(self._losses(after, expected)) < len(self._losses(report, expected))
+                self.log.note("patch", kept=better)
+                if not better:
+                    return
+                files, report = new, after
+                self.best = (0, files, tests)
+                if not self._losses(report, expected):
+                    return
+                why = faults(report)
+
+        self.best = (0, files, tests)
+        if self._losses(report, expected):
+            fix(faults(report), 2)
+
+        for last in (False, True):
+            self.move("review")
+            text = self.ask("attacker", f"{brief}\n\n# Code\n{show(files)}")
+            approves = text.rstrip().endswith("<verdict>approve</verdict>")
+            self.log.note("verdict", approved=approves, text=text)
+            if approves:
+                self.approved = not self._losses(report, expected)
+                self.move("done")
+                return
+            if last:
+                return
+            attacks, dropped = proven(parse_files(text).get("test_app.py"), request, ("test",))
+            self.log.note("unproven", role="attacker", tests=dropped)
+            hits = {}
+            if attacks:
+                hits = {n: e for n, e in self.check(files, attacks)["tests"].items() if e}
+            notes = re.findall(r"<note>(.*?)</note>", text, re.S)
+            self.log.note("attacks", worked=sorted(hits), notes=len(notes))
+            if not hits and not notes:
+                self.move("done")
+                return
+            self.move("fixing")
+            why = "\n\n".join([f"## {n}\n{bodies(attacks, [n])}\nYour app: {e}" for n, e in hits.items()] + [f"## Seen in the code\n{n.strip()}" for n in notes])
+            answer = self.ask(role, f"{brief}\n\n# Code now\n{show(files)}\n\n# Proven faults\n{why}\n\nFix these and change nothing else. Valid requests must keep getting the same answers.")
+            new = dict(files)
+            self._commit(role, answer, new)
+            self.move("testing")
+            after = self.check(new, tests)
+            closed = not hits or sum(1 for e in self.check(new, attacks)["tests"].values() if e) < len(hits)
+            kept = after["boots"] and closed and len(self._losses(after, expected)) <= len(self._losses(report, expected))
+            self.log.note("patch", kept=kept)
+            if not kept:
+                return
+            files, report = new, after
+            self.best = (0, files, tests)
+
+    def _sampler(self, request: str) -> None:
+        """The baseline that research says is hardest to beat: many separate drafts, one exam, best score ships."""
+        brief = f"# Request\n{request}\n\nDo your part now."
+        with ThreadPoolExecutor(2) as pool:
+            first, exam = pool.map(lambda r: self.ask(r, brief), ("backend", "prover"))
+        tests, _ = proven(parse_files(exam).get("test_app.py"), request, ("test",))
+        while True:
+            files: dict[str, str] = {}
+            self._commit("backend", first, files)
+            self._keep(files, tests, self.check(files, tests))
+            first = self.ask("backend", brief)
 
     def _builders(self) -> list[str]:
         return [r for r in self.team if r in ("backend", "frontend")]

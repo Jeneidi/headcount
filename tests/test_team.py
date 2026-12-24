@@ -7,7 +7,7 @@ from headcount.cli import main
 from headcount.llm import Scripted
 from headcount.log import EventLog, TamperedLog
 from headcount.sandbox import safe
-from headcount.team import FULL_TEAM, Company, parse_files
+from headcount.team import FULL_TEAM, PROOF_TEAM, SAMPLER, Company, parse_files, proven
 
 GOOD = '<file path="app.py">\ngood\n</file>'
 BAD = '<file path="app.py">\nbad\n</file>'
@@ -249,3 +249,101 @@ def test_replaying_a_missing_log_creates_nothing(tmp_path):
     with pytest.raises(SystemExit):
         main(["replay", str(tmp_path / "typo.jsonl")])
     assert not (tmp_path / "typo.jsonl").exists()
+
+
+# --- the second team ---
+
+REQ = "POST /items stores a name and returns 201.\nThe name must not be empty."
+EXAM = '''<file path="test_app.py">
+from client import call
+
+def test_store():
+    """POST /items stores a name and returns 201."""
+    assert 1
+
+def test_made_up():
+    """Names must have at least eight characters."""
+    assert 1
+
+def probe_short():
+    return 1
+</file>'''
+
+
+class Exam:
+    """Each app is one word, and the word decides what the sandbox reports."""
+
+    def __init__(self, results):
+        self.results, self.seen = results, []
+
+    def run(self, files, tests):
+        self.seen.append((files["app.py"].strip(), tests))
+        r = self.results[files["app.py"].strip()]
+        names = [n for n in ("test_store", "test_attack") if n in (tests or "")]
+        return {"boots": True, "app_output": "", "tests": {n: r.get(n) for n in names},
+                "said": {"probe_short": r["said"]} if "probe_short" in (tests or "") else {}}
+
+
+def proof(tmp_path, results, says):
+    def reply(system, prompt):
+        for start, text in says.items():
+            if system.startswith(start):
+                return text(prompt) if callable(text) else text
+        raise AssertionError(system[:60])
+    box, model = Exam(results), Scripted(reply)
+    return Company(EventLog(tmp_path / "p.jsonl"), model, box, PROOF_TEAM), box, model
+
+
+def app(word):
+    return f'<file path="app.py">\n{word}\n</file>'
+
+
+SAYS = {"You are the backend developer": app("strict"), "You are a backend developer": app("plain"), "You are the QA tester": EXAM,
+        "You are the code reviewer": "<verdict>approve</verdict>"}
+
+
+def test_a_test_without_a_real_quote_is_deleted():
+    kept, dropped = proven(parse_files(EXAM)["test_app.py"], REQ)
+    assert dropped == ["test_made_up"] and "test_store" in kept and "probe_short" in kept
+
+
+def test_agreement_costs_four_calls_and_no_ruling(tmp_path):
+    c, _, model = proof(tmp_path, {"strict": {"said": "201"}, "plain": {"said": "201"}}, SAYS)
+    assert c.run(REQ) == {"app.py": "strict\n"} and c.approved and model.calls == 4
+
+
+def test_a_disagreement_is_ruled_on_and_the_right_app_ships(tmp_path):
+    says = {**SAYS, "You are the software architect": '<ruling name="probe_short" right="B">the request gives no minimum</ruling>'}
+    c, _, model = proof(tmp_path, {"strict": {"said": "400"}, "plain": {"said": "201"}}, says)
+    assert c.run(REQ) == {"app.py": "plain\n"} and c.approved and model.calls == 5
+
+
+def test_a_patch_that_does_not_help_is_thrown_away_at_once(tmp_path):
+    says = {**SAYS, "You are the backend developer": lambda p: app("worse" if "# Code now" in p else "strict"),
+            "You are the software architect": '<ruling name="test_store" right="neither">201</ruling>'}
+    bad = {"said": "201", "test_store": "got 500"}
+    c, _, _ = proof(tmp_path, {"strict": bad, "plain": bad, "worse": bad}, says)
+    assert c.run(REQ) == {"app.py": "strict\n"} and not c.approved
+    assert [e["kept"] for e in c.log.of("patch")] == [False]
+
+
+def test_a_reviewer_claim_that_does_not_reproduce_costs_no_fix(tmp_path):
+    attack = '<file path="test_app.py">\ndef test_attack():\n    """The name must not be empty."""\n    assert 1\n</file><verdict>changes</verdict>'
+    c, _, model = proof(tmp_path, {"strict": {"said": "201"}, "plain": {"said": "201"}}, {**SAYS, "You are the code reviewer": attack})
+    assert c.run(REQ) == {"app.py": "strict\n"} and model.calls == 4 and not c.approved
+
+
+def test_an_attack_that_works_must_be_closed(tmp_path):
+    attack = '<file path="test_app.py">\ndef test_attack():\n    """The name must not be empty."""\n    assert 1\n</file><verdict>changes</verdict>'
+    says = {**SAYS, "You are the backend developer": lambda p: app("safe" if "# Code now" in p else "strict"),
+            "You are the code reviewer": lambda p: "<verdict>approve</verdict>" if "safe" in p else attack}
+    c, _, _ = proof(tmp_path, {"strict": {"said": "201", "test_attack": "leaks"}, "plain": {"said": "201"}, "safe": {"said": "201"}}, says)
+    assert c.run(REQ) == {"app.py": "safe\n"} and c.approved
+
+
+def test_the_sampler_ships_its_best_draft_when_the_money_is_gone(tmp_path):
+    drafts = iter(["bad", "fine", "bad"] + ["bad"] * 50)
+    says = {**SAYS, "You are the backend developer": lambda p: app(next(drafts))}
+    c, _, _ = proof(tmp_path, {"bad": {"said": "", "test_store": "no"}, "fine": {"said": ""}}, says)
+    c.team, c.budget = SAMPLER, 0.005
+    assert c.run(REQ) == {"app.py": "fine\n"}
