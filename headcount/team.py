@@ -74,7 +74,19 @@ def bodies(tests: str, names: list[str]) -> str:
     return "\n\n".join(ast.unparse(n) for n in ast.parse(tests).body if getattr(n, "name", "") in names)
 
 
-def holes(audit: str) -> tuple[dict[str, str], str]:
+BROKEN = re.compile(r"NameError|ImportError|ModuleNotFoundError|TypeError: call\(\)")  # the test is at fault, not the app
+SERIOUS = ("files", "queries", "pages", "access", "outside")  # someone gets at what is not theirs
+
+
+def exam_in(text: str) -> str | None:
+    """The test file in a tester's answer. A forgotten import would fail every test and say nothing about the app."""
+    tests = parse_files(text).get("test_app.py")
+    if tests and not re.search(r"^(from client import|import client)", tests, re.M):
+        tests = "from client import call\n" + tests
+    return tests
+
+
+def holes(audit: str) -> tuple[dict[str, str], list[str]]:
     """What the auditor says is wrong: {test that proves it: finding}, and the findings that have no test.
     An area without a verdict is a finding too. Silence is not a signature."""
     claims, bare, seen = {}, [], set()
@@ -90,7 +102,7 @@ def holes(audit: str) -> tuple[dict[str, str], str]:
                 claims[name] = f"{claims[name]}\n{finding}" if name in claims else finding
             else:
                 bare.append(finding)
-    return claims, "\n\n".join(bare + [f"{a}: the auditor gave no verdict" for a in AREAS if a not in seen])
+    return claims, bare + [f"{a}: the auditor gave no verdict" for a in AREAS if a not in seen]
 
 
 def changes(old: dict[str, str], new: dict[str, str]) -> str:
@@ -289,12 +301,15 @@ class Company:
         files = dict(self.base)
         for role in self._builders():
             self._commit(role, texts[role], files)
-        exams: dict[str, str | None] = {"qa": parse_files(texts["qa"]).get("test_app.py"), "security": None, "auditor": None}
+        exams: dict[str, str | None] = {"qa": exam_in(texts["qa"]), "security": None, "auditor": None}
         briefs = {"qa": plain, "security": brief, "auditor": brief}
+        unproven: set[str] = set()  # areas with a finding but no test: they count at the first look, later only if still open
+        still_open: set[str] = set()
         audited: tuple[dict[str, str], str] | None = None  # the code the auditor last saw, and what it found
         failed_before: set[str] = set()
 
-        for turn in range(self.rounds + 1):
+        rounds = self.rounds + 2  # three sides have to be satisfied here, not two
+        for turn in range(rounds + 1):
             self.move("testing")
             self.best = (0, dict(files), None)  # a draft. Only an approval makes it a release
             trouble = {who: self._sit(who, exams, files, briefs[who]) for who in exams if who == "qa" or exams[who]}
@@ -311,11 +326,17 @@ class Company:
                 with ThreadPoolExecutor(2) as pool:
                     said = dict(zip(ask, pool.map(lambda r: self.ask(r, ask[r]), ask)))
                 if "security" in said:
-                    exams["security"] = parse_files(said["security"]).get("test_app.py")
+                    exams["security"] = exam_in(said["security"])
                     trouble["security"] = self._sit("security", exams, files, brief)
                 claims, bare = holes(said["auditor"])
-                proof = self._prove(claims, parse_files(said["auditor"]).get("test_app.py"), files, exams)
-                trouble["auditor"] = "\n\n".join(x for x in (proof, bare) if x)
+                area = lambda finding: finding.partition(":")[0]
+                if audited:  # QA's tests and the earlier proofs already guard the rest, so only a serious or a reopened hole counts now
+                    claims = {n: f for n, f in claims.items() if area(f) in (*SERIOUS, *still_open)}
+                    bare = [f for f in bare if area(f) in unproven or f.endswith("gave no verdict")]
+                unproven = {area(f) for f in bare}
+                proof = self._prove(claims, exam_in(said["auditor"]), files, exams)
+                trouble["auditor"] = "\n\n".join(x for x in (proof, *bare) if x)
+                still_open = unproven | {area(f) for n, f in claims.items() if f in proof}
                 audited = dict(files), trouble["auditor"] or "Nothing."
                 self.log.note("verdict", approved=not trouble["auditor"], text=said["auditor"])
             trouble = {who: text for who, text in trouble.items() if text}
@@ -323,7 +344,7 @@ class Company:
                 self.approved = True
                 self.move("done")
                 return
-            if turn == self.rounds:
+            if turn == rounds:
                 break
             failing = {(who, n) for who in trouble if who in exams for n in re.findall(r"^(test\w+): ", trouble[who], re.M) if f"def {n}(" in (exams[who] or "")}
             if stuck := failing & failed_before:  # two sides cannot agree, so someone who is on neither rules
@@ -346,7 +367,7 @@ class Company:
                         results = trouble[who].split("\nServer log:")[0]  # a traceback would show QA the code
                         answer = self.ask(who, f"{briefs[who]}\n\n# Your tests\n{exams[who]}\n\n# Results\n{results}\n\n# From {role}\n{dispute}")
                         self.say(who, role, parse_messages(answer, role))
-                        exams[who] = parse_files(answer).get("test_app.py", exams[who])
+                        exams[who] = exam_in(answer) or exams[who]
         self.log.note("out_of_rounds")
 
     def _prove(self, claims: dict[str, str], tests: str | None, files: dict[str, str], exams: dict) -> str:
@@ -368,14 +389,15 @@ class Company:
             tests = exams[who]
             report = self.check(files, tests)
             wrong = problems(report)
-            if not report["boots"] or (tests and report["tests"] and not report.get("test_file_error")):
+            runs = tests and report["tests"] and not report.get("test_file_error")
+            if not report["boots"] or (runs and (chance or not any(err and BROKEN.match(err) for err in report["tests"].values()))):
                 return wrong
             wrong = wrong or "No tests ran: test_app.py is missing or has no test functions."
             if chance:
                 return f"{who}'s tests do not run, so nothing is proven. {wrong}"
             self.say("sandbox", who, wrong)
             answer = self.ask(who, f"{brief}\n\n# Your tests\n{tests}\n\n# Result\n{wrong}\n\nWrite the corrected file.")
-            exams[who] = parse_files(answer).get("test_app.py", tests)
+            exams[who] = exam_in(answer) or tests
         return ""
 
     def _rule(self, stuck: set[tuple[str, str]], exams: dict, trouble: dict, files: dict[str, str], brief: str) -> bool:

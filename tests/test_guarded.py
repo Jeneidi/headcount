@@ -4,7 +4,7 @@ import pytest
 from headcount.log import EventLog
 from headcount.llm import Scripted
 from headcount.roles import AREAS
-from headcount.team import GUARDED_TEAM, Company, holes
+from headcount.team import GUARDED_TEAM, Company, exam_in, holes
 
 GOOD = '<file path="app.py">\ngood safe\n</file>'
 CLEAR = "\n".join(f'<check area="{a}" verdict="ok">looked</check>' for a in AREAS)
@@ -106,7 +106,7 @@ def test_half_a_guard_is_refused(tmp_path):
 
 
 def test_every_area_has_a_rule_and_a_missing_one_blocks():
-    assert len(AREAS) == 9 and holes("")[1].count("no verdict") == 9 and holes(CLEAR) == ({}, "")
+    assert len(AREAS) == 9 and len(holes("")[1]) == 9 and holes(CLEAR) == ({}, [])
 
 
 def claim(name):
@@ -138,3 +138,18 @@ def test_the_second_audit_sees_what_changed(tmp_path):
     c = build(tmp_path, backend=[app("good safe v1"), app("good safe v2")], auditor=[HOLE, CLEAR])
     last = [p for w, p in c.asked if w == "independent auditor"][-1]
     assert "-good safe v1" in last and "+good safe v2" in last and "/etc/passwd" in last
+
+
+def test_a_later_look_blocks_on_serious_holes_only(tmp_path):
+    trivia = claim("test_absurd").replace('area="files" verdict="hole" test', 'area="files" verdict="ok" was').replace('area="size" verdict="ok"', 'area="size" verdict="hole" test="test_absurd"')
+    first = HOLE
+    c = build(tmp_path / "a", backend=[app("good safe v1"), app("good safe v2")], auditor=[first, trivia])
+    assert c.approved
+    c = build(tmp_path / "b", backend=[app("good safe v1"), app("good safe v2")], auditor=[first, claim("test_absurd")])
+    assert not c.approved
+    c = build(tmp_path / "c", backend=[app("good safe v1"), app("good safe v2")], auditor=[first, first])  # still open
+    assert not c.approved
+
+
+def test_a_forgotten_import_is_not_the_apps_fault():
+    assert exam_in(exam("test_works")).startswith("from client import call") and exam_in("no file") is None
