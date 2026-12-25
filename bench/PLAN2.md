@@ -65,3 +65,18 @@ Primary: `proof` minus `team`. Secondary: `proof` minus `solo`, and `proof` minu
 - Code and prompts are frozen from the commit that adds this file until the last grade is in.
 
 An independent review of the code and this plan before the freeze found 14 problems worth fixing. All were fixed first, including one that let an app that does not start beat one that runs, and one that gave the new advice to every arm but `team`.
+
+## Changes
+
+During the builds, before any grade was run:
+
+1. **The builds were stopped and started again twice.** The laptop was overloaded by other work in the first repeat, and later ran on battery for a moment. Every build carried on from its log, as the rules above allow. From the first restart, a small script outside this repository ran the builds only while the laptop was plugged in and not overloaded.
+2. **Twelve builds were redone under the timeout rule.** Their logs said "sandbox killed after 240s": five `solo`, five `best_of` and two `team`, all in repeat 0. On a quiet machine the same files finished in 2 to 5 seconds, so all twelve were thrown away and redone from the start. No `proof` build was affected, so no budget changed. No build in the final data has a timeout.
+
+After the scores were known:
+
+3. **A known gap in the bills.** As in the first audit, a model call that failed and was tried again was not added to the spend. That was fixed on `main` while this audit ran on its frozen code, so real spending can be a little higher than reported in every arm.
+
+## Outcome
+
+The analysis ran once. `proof` minus `team`: 0.0 points, 95% interval -11.7 to +11.7. The second team cost less, but the interval reaches below -5, so by the rule above **the first team stays**. `proof` minus `solo`: -7.5 (-16.7 to 0.0). `proof` minus `best_of`: -1.7 (-12.5 to +9.2). So at the same price, drafting again and again was not shown to be worse than this team, and neither was one agent working alone.
