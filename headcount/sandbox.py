@@ -71,6 +71,7 @@ import client
 
 JOB, KEY = open("/tmp/src/app.json").read(), open("/tmp/src/key").read()
 report_to = os.fdopen(os.dup(1), "w")
+os.environ["APP_SECRET"] = "sandbox-secret"  # the tests act for a client who was given it
 os.dup2(os.open("/dev/null", os.O_WRONLY), 1)  # what a test prints may be the app's words, so it goes nowhere
 
 def desk(method, body=None):
@@ -120,7 +121,7 @@ report_to.write(f"\n@@{KEY}@@" + json.dumps(report)); report_to.flush()
 CLIENT = r'''
 """call(method, path, json=, data=, headers=, files=) -> r.status, r.text, r.body, r.headers, r.json()"""
 import json as _json, uuid, http.client
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 class Response:
     def __init__(self, r):
@@ -132,6 +133,12 @@ class Response:
 
 def call(method, path, json=None, data=None, headers=None, files=None):
     headers = dict(headers or {})
+    if isinstance(data, (dict, list)) and files is not None:  # form fields next to a file travel in the same body
+        fields = [(k, x) for k, v in (data.items() if isinstance(data, dict) else data) for x in (v if isinstance(v, (list, tuple)) else [v])]
+        files = [(k, v if isinstance(v, str) else v.decode() if isinstance(v, bytes) else str(v)) for k, v in fields] + list(files.items() if isinstance(files, dict) else files)
+    elif isinstance(data, (dict, list)):
+        data = urlencode(data, doseq=True); headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
+    elif data is not None and files is not None: raise TypeError("with files=, data= must be a dict of form fields")
     body = data.encode() if isinstance(data, str) else data
     if json is not None:
         body = _json.dumps(json).encode(); headers.setdefault("Content-Type", "application/json")

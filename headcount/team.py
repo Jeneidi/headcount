@@ -306,7 +306,7 @@ class Company:
         unproven: set[str] = set()  # areas with a finding but no test: they count at the first look, later only if still open
         still_open: set[str] = set()
         audited: tuple[dict[str, str], str] | None = None  # the code the auditor last saw, and what it found
-        failed_before: set[str] = set()
+        failures: Counter = Counter()  # (who, test): rounds it has failed in. Two sides that disagree take turns, so not only in a row
 
         rounds = self.rounds + 2  # three sides have to be satisfied here, not two
         for turn in range(rounds + 1):
@@ -347,11 +347,12 @@ class Company:
             if turn == rounds:
                 break
             failing = {(who, n) for who in trouble if who in exams for n in re.findall(r"^(test\w+): ", trouble[who], re.M) if f"def {n}(" in (exams[who] or "")}
-            if stuck := failing & failed_before:  # two sides cannot agree, so someone who is on neither rules
-                if self._rule(stuck, exams, trouble, files, brief):
-                    failed_before = set()
+            failures.update(failing)
+            if any(failures[x] > 1 for x in failing):  # two sides cannot agree, so someone who is on neither rules
+                rivals = {(who, n) for who, n in failures if f"def {n}(" in (exams[who] or "")}
+                if self._rule(rivals, exams, trouble, files, brief):
+                    failures.clear()
                     continue
-            failed_before = failing
             self.move("fixing")
             findings = "\n\n".join(f"# From {who}\n{text}" + (f"\n\n# The tests from {who}\n{exams[who]}" if exams[who] else "") for who, text in trouble.items())
             for who, text in trouble.items():
@@ -401,17 +402,18 @@ class Company:
         return ""
 
     def _rule(self, stuck: set[tuple[str, str]], exams: dict, trouble: dict, files: dict[str, str], brief: str) -> bool:
-        """A test failed twice in a row. The auditor says who is wrong. A wrong test goes, and never the last one of a file."""
-        points = "\n\n".join(f"## {name}, from {who}\n{bodies(exams[who], [name])}\nResult: "
-                             + next(line for line in trouble[who].splitlines() if line.startswith(f"{name}: ")) for who, name in sorted(stuck))
+        """A test failed twice. The auditor sees it next to every other test that ever failed, because the two may
+        contradict each other, and says who is wrong. A wrong test goes, but never the last one of QA or security."""
+        result = lambda who, name: next((x for x in trouble.get(who, "").splitlines() if x.startswith(f"{name}: ")), "passes now, failed on an earlier version")
+        points = "\n\n".join(f"## {name}, from {who}\n{bodies(exams[who], [name])}\nResult: {result(who, name)}" for who, name in sorted(stuck))
         text = self.ask("auditor", f"{brief}\n\n# Code\n{show(files)}\n\n# Tests to rule on\n{points}")
         self.say("auditor", "everyone", text)
         wrong = {n for n, v in re.findall(r'<ruling test="(\w+)" verdict="(\w+)">', text) if v == "wrong"}
         dropped = False
         for who in {w for w, _ in stuck}:
             names = {n for w, n in stuck if w == who} & wrong
-            if names and re.search(r"^def test", left := without(exams[who], names), re.M):
-                exams[who], dropped = left, True
+            if names and (re.search(r"^def test", left := without(exams[who], names), re.M) or who == "auditor"):
+                exams[who], dropped = left if "def test" in left else None, True  # the auditor may withdraw its only proof
                 self.log.note("test_dropped", tester=who, tests=sorted(names))
         return dropped
 

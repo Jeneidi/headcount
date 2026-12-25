@@ -153,3 +153,27 @@ def test_the_app_box_ends_by_itself_when_the_program_is_killed():
     subprocess.run(box.command(name, "none", "-d", "--entrypoint", "python3", box.image, "-c", APP_BOX, str(box.timeout + 60)), check=True, capture_output=True)
     subprocess.run(["docker", "wait", name], timeout=20, capture_output=True)
     assert name not in subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True, text=True).stdout.split()
+
+
+FORM = '''
+import os
+from flask import Flask, request
+app = Flask(__name__)
+@app.post("/form")
+def form(): return {"form": request.form.to_dict(flat=False), "files": {k: v.read().decode() for k, v in request.files.items()}}
+@app.get("/secret")
+def secret(): return os.environ["APP_SECRET"]
+app.run("127.0.0.1", 5000)
+'''
+
+
+def test_the_client_sends_form_fields_with_and_without_a_file_and_shares_the_secret():
+    r = Sandbox("headcount-box").run({"app.py": FORM}, """
+import os
+from client import call
+def test_both(): assert call("POST", "/form", data={"n": 5, "t": ["a", "b"]}, files={"f": ("a.txt", b"hi")}).json() == {"form": {"n": ["5"], "t": ["a", "b"]}, "files": {"f": "hi"}}
+def test_form(): assert call("POST", "/form", data={"n": 5, "t": "é&="}).json() == {"form": {"n": ["5"], "t": ["é&="]}, "files": {}}
+def test_files_only(): assert call("POST", "/form", files={"f": ("a.txt", b"hi"), "t": "x"}).json() == {"form": {"t": ["x"]}, "files": {"f": "hi"}}
+def test_secret(): assert call("GET", "/secret").text == os.environ["APP_SECRET"]
+""")
+    assert r["tests"] == {"test_both": None, "test_form": None, "test_files_only": None, "test_secret": None}, r

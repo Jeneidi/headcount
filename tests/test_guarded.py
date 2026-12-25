@@ -153,3 +153,18 @@ def test_a_later_look_blocks_on_serious_holes_only(tmp_path):
 
 def test_a_forgotten_import_is_not_the_apps_fault():
     assert exam_in(exam("test_works")).startswith("from client import call") and exam_in("no file") is None
+
+
+def test_two_tests_that_take_turns_failing_reach_the_judge(tmp_path):
+    """QA wants the word good, the attack wants the word safe, and this builder only ever manages one at a time."""
+    ruling = '<ruling test="test_attack" verdict="wrong">the request decides</ruling>'
+    security = '<file path="test_app.py">\ndef test_attack(): pass\ndef test_works(): pass\n</file>'
+    flip = [app("good"), app("safe"), app("good"), app("safe"), app("good")]
+    c = build(tmp_path, backend=flip, security=[security], auditor=[CLEAR, ruling, CLEAR])
+    assert c.approved and c.log.of("test_dropped")[0]["tests"] == ["test_attack"]
+
+
+def test_the_auditor_may_withdraw_its_only_proof(tmp_path):
+    ruling = '<ruling test="test_absurd" verdict="wrong">nobody asked for this</ruling>'
+    c = build(tmp_path, auditor=[claim("test_absurd"), ruling, CLEAR])
+    assert c.approved and c.log.of("test_dropped")[0]["tester"] == "auditor"
