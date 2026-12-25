@@ -1,0 +1,109 @@
+"""The guarded team: can anything ship that a tester, an attacker or the auditor has not cleared?"""
+import pytest
+
+from headcount.log import EventLog
+from headcount.llm import Scripted
+from headcount.roles import AREAS
+from headcount.team import GUARDED_TEAM, Company, holes
+
+GOOD = '<file path="app.py">\ngood safe\n</file>'
+CLEAR = "\n".join(f'<check area="{a}" verdict="ok">looked</check>' for a in AREAS)
+HOLE = CLEAR.replace('<check area="files" verdict="ok">looked', '<check area="files" verdict="hole">GET /f?p=/etc/passwd returns it')
+
+
+def exam(name):
+    return f'<file path="test_app.py">\ndef {name}(): pass\n</file>'
+
+
+class Box:
+    """test_works needs the word good, test_attack needs the word safe, test_absurd never passes."""
+
+    def run(self, files, exam):
+        app = files.get("app.py", "")
+        ok = {"test_works": "good" in app, "test_attack": "safe" in app, "test_absurd": False}
+        return {"boots": "crash" not in app, "tests": {n: None if v else "AssertionError: no" for n, v in ok.items() if n in (exam or "")}, "app_output": ""}
+
+
+def build(tmp_path, backend=(GOOD,), qa=(exam("test_works"),), security=(exam("test_attack"),), auditor=(CLEAR,), **kw):
+    """Each role answers with its lines in order, then repeats the last one."""
+    left = {"backend developer": list(backend), "QA engineer": list(qa), "security engineer": list(security), "independent auditor": list(auditor)}
+    asked = []
+
+    def reply(system, prompt):
+        who = next(k for k in left if k in system.split(".")[0])
+        asked.append((who, prompt))
+        return left[who].pop(0) if len(left[who]) > 1 else left[who][0]
+    c = Company(EventLog(tmp_path / "log.jsonl"), Scripted(reply), Box(), GUARDED_TEAM, **kw)
+    c.asked = asked
+    c.files = c.run("build a thing")
+    return c
+
+
+def app(text):
+    return f'<file path="app.py">\n{text}\n</file>'
+
+
+def test_a_clean_app_ships_after_one_look(tmp_path):
+    c = build(tmp_path)
+    assert c.approved and c.log.of("shipped")[0]["approved"] and len(c.asked) == 4
+
+
+@pytest.mark.parametrize("bad", [
+    dict(backend=[app("safe")]),                      # never does what was asked
+    dict(backend=[app("good")]),                      # an attack works
+    dict(backend=[app("crash good safe")]),           # does not start
+    dict(auditor=[HOLE]),                             # the auditor says no
+    dict(auditor=["Looks great, by design. Ship it."]),  # no verdict on any area
+    dict(auditor=[CLEAR.replace('area="access"', 'area="other"')]),  # one area skipped
+    dict(auditor=[CLEAR + HOLE]),                     # signs and objects at once
+    dict(security=["I found nothing."]),              # nobody attacked it
+    dict(qa=["No tests needed."]),                    # nobody tested it
+])
+def test_nothing_ships_while_anyone_objects(tmp_path, bad):
+    c = build(tmp_path, **bad)
+    assert not c.approved and c.log.of("shipped")[0]["approved"] is False
+
+
+def test_running_out_of_money_is_not_an_approval(tmp_path):
+    assert not build(tmp_path, budget=0.003).approved
+
+
+def test_a_hole_is_fixed_and_the_new_code_is_audited_again(tmp_path):
+    c = build(tmp_path, backend=[app("good safe v1"), app("good safe v2")], auditor=[HOLE, CLEAR])
+    assert c.approved and c.files == {"app.py": "good safe v2\n"}
+    assert "v2" in [p for w, p in c.asked if w == "independent auditor"][-1]
+
+
+def test_a_fix_that_breaks_the_app_is_caught(tmp_path):
+    c = build(tmp_path, backend=[app("good"), app("safe"), GOOD])
+    assert c.approved and c.files == {"app.py": "good safe\n"}
+
+
+def test_the_auditor_never_hears_the_teams_reasons(tmp_path):
+    excuse = "it is by design, trust me"
+    c = build(tmp_path, backend=[app("good"), app("good") + f'<message to="security">{excuse}</message>', GOOD])
+    assert c.approved and not any(excuse in p for w, p in c.asked if w == "independent auditor")
+
+
+def test_only_a_ruling_removes_a_test_and_never_the_last_one(tmp_path):
+    both = '<file path="test_app.py">\ndef test_works(): pass\ndef test_absurd(): pass\n</file>'
+    ruling = '<ruling test="test_absurd" verdict="wrong">nobody asked for this</ruling>'
+    c = build(tmp_path / "a", qa=[both], auditor=[ruling, CLEAR])
+    assert c.approved and c.log.of("test_dropped")[0]["tests"] == ["test_absurd"]
+    c = build(tmp_path / "b", qa=[exam("test_absurd")], auditor=[ruling, CLEAR])
+    assert not c.approved
+
+
+def test_a_killed_run_resumes_without_paying_twice(tmp_path):
+    first = build(tmp_path, backend=[app("good"), GOOD])
+    again = build(tmp_path)
+    assert again.asked == [] and again.files == first.files and again.approved
+
+
+def test_half_a_guard_is_refused(tmp_path):
+    with pytest.raises(ValueError):
+        Company(EventLog(tmp_path / "log.jsonl"), Scripted(lambda *_: ""), Box(), ("backend", "auditor"))
+
+
+def test_every_area_has_a_rule_and_a_missing_one_blocks():
+    assert len(AREAS) == 9 and holes("").count("no verdict") == 9 and holes(CLEAR) == ""

@@ -5,6 +5,7 @@ only after the sandbox has run the tests and the reviewer has signed off.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import re
@@ -16,10 +17,11 @@ from pathlib import PurePosixPath
 
 from .llm import Model
 from .log import EventLog
-from .roles import ROLES, TESTS
+from .roles import AREAS, HOUSE, ROLES, TESTS
 from .sandbox import Sandbox, safe
 
 FULL_TEAM = ("pm", "architect", "backend", "qa", "reviewer")
+GUARDED_TEAM = ("backend", "qa", "security", "auditor")  # see _guarded
 
 
 class OutOfBudget(Exception):
@@ -63,6 +65,23 @@ def problems(report: dict) -> str:
     return f"{len(bad)} of {len(report['tests'])} tests fail.\n" + "\n".join(bad) + (f"\nServer log:\n{trace}" if trace else "")
 
 
+def without(tests: str, names: set[str]) -> str:
+    return ast.unparse(ast.Module([n for n in ast.parse(tests).body if getattr(n, "name", "") not in names], []))
+
+
+def bodies(tests: str, names: list[str]) -> str:
+    return "\n\n".join(ast.unparse(n) for n in ast.parse(tests).body if getattr(n, "name", "") in names)
+
+
+def holes(audit: str) -> str:
+    """Why the auditor has not signed, or "" if every area was checked and none has a hole. Silence is not a signature."""
+    seen: dict[str, list[tuple[str, str]]] = {}
+    for area, verdict, text in re.findall(r'<check area="(\w+)" verdict="(\w+)">(.*?)</check>', audit, re.S):
+        seen.setdefault(area, []).append((verdict, text.strip()))
+    found = [f"{area}: {text}" for area, checks in seen.items() for verdict, text in checks if verdict not in ("ok", "none")]
+    return "\n\n".join(found + [f"{a}: the auditor gave no verdict" for a in AREAS if a not in seen])
+
+
 @dataclass
 class Company:
     log: EventLog
@@ -82,8 +101,11 @@ class Company:
     def __post_init__(self) -> None:
         if strangers := set(self.team) - set(ROLES):
             raise ValueError(f"no such role: {', '.join(sorted(strangers))}. Pick from {', '.join(ROLES)}")
-        if self.team != ("solo",) and ("solo" in self.team or not self._builders()):
-            raise ValueError("a team needs a backend or frontend agent, and solo works alone")
+        if len(self.team) != 1 or self.team[0] not in ("solo", "plain"):
+            if {"solo", "plain"} & set(self.team) or not self._builders():
+                raise ValueError("a team needs a backend or frontend agent, and solo works alone")
+        if {"security", "auditor"} & set(self.team) and not {"qa", "security", "auditor"} <= set(self.team):
+            raise ValueError("security, auditor and qa come together: one without the others signs off on what nobody checked")
 
     # --- the only two ways to touch the outside world ---
 
@@ -146,11 +168,12 @@ class Company:
         self.log.note("start", request=request, team=list(self.team), model=self.model.name, budget=self.budget, **start)
         self.best: tuple = (-2, {}, None)  # score, files, the tests that gave that score
         try:
-            self._solo(request) if self.team == ("solo",) else self._company(request)
+            flow = self._guarded if "auditor" in self.team else {("solo",): self._solo, ("plain",): self._plain}.get(self.team, self._company)
+            flow(request)
         except OutOfBudget:
             self.log.note("out_of_budget")
         files = self.best[1]
-        self.log.note("shipped", files=files, spent=round(self.spent, 6))
+        self.log.note("shipped", files=files, spent=round(self.spent, 6), **({"approved": self.approved} if "auditor" in self.team else {}))
         return files
 
     @staticmethod
@@ -235,6 +258,100 @@ class Company:
                     tests = parse_files(answer).get("test_app.py", tests)
         self.log.note("out_of_rounds")
 
+    def _guarded(self, request: str) -> None:
+        """Nobody here can wave a problem through. QA tests what was asked, the security engineer attacks the real
+        code, and the auditor sees only the request, the rules and the code, never the team's reasons.
+        The app is approved when every test passes, every attack fails and the auditor clears every area."""
+        brief = f"# Request\n{request}\n\n# House rules\n{HOUSE}"
+        code = {r: f"\n\n# The app as it is today\n{show(self._sees(r, self.base))}" if self.base else "" for r in self._builders()}
+        self.move("building")
+        makers = [*self._builders(), "qa"]
+        with ThreadPoolExecutor(len(makers)) as pool:
+            texts = dict(zip(makers, pool.map(lambda r: self.ask(r, f"{brief}{code.get(r, '')}\n\nDo your part now."), makers)))
+        files = dict(self.base)
+        for role in self._builders():
+            self._commit(role, texts[role], files)
+        exams: dict[str, str | None] = {"qa": parse_files(texts["qa"]).get("test_app.py"), "security": None}
+        failed_before: set[str] = set()
+
+        for turn in range(self.rounds + 1):
+            self.move("testing")
+            self.best = (0, dict(files), None)  # a draft. Only an approval makes it a release
+            trouble = {who: self._sit(who, exams, files, brief) for who in exams if who == "qa" or exams[who]}
+            if not any(trouble.values()):
+                self.move("audit")
+                ask = {"auditor": f"{brief}\n\n# Code\n{show(files)}\n\nAudit it."}
+                if not exams["security"]:
+                    ask["security"] = f"{brief}\n\n# Code\n{show(files)}\n\nWrite your attacks."
+                with ThreadPoolExecutor(2) as pool:
+                    said = dict(zip(ask, pool.map(lambda r: self.ask(r, ask[r]), ask)))
+                if "security" in said:
+                    exams["security"] = parse_files(said["security"]).get("test_app.py")
+                    trouble["security"] = self._sit("security", exams, files, brief)
+                trouble["auditor"] = holes(said["auditor"])
+                self.log.note("verdict", approved=not trouble["auditor"], text=said["auditor"])
+            trouble = {who: text for who, text in trouble.items() if text}
+            if not trouble:
+                self.approved = True
+                self.move("done")
+                return
+            if turn == self.rounds:
+                break
+            failing = {(who, n) for who in trouble if who in exams for n in re.findall(r"^(test_\w+): ", trouble[who], re.M)}
+            if stuck := failing & failed_before:  # two sides cannot agree, so someone who is on neither rules
+                if self._rule(stuck, exams, trouble, files, brief):
+                    failed_before = set()
+                    continue
+            failed_before = failing
+            self.move("fixing")
+            findings = "\n\n".join(f"# From {who}\n{text}" + (f"\n\n# The tests from {who}\n{exams[who]}" if who in exams else "") for who, text in trouble.items())
+            for who, text in trouble.items():
+                self.say(who, "builders", text)
+            for role in self._builders():
+                text = self.ask(role, f"{brief}\n\n# Code now\n{show(self._sees(role, files))}\n\n{findings}\n\nFix what is yours, and keep everything that works working. "
+                                      "If nothing is yours, say so. To dispute a test, write <message to=\"qa\"> or <message to=\"security\">.")
+                self._commit(role, text, files)
+                for who in exams:
+                    dispute = parse_messages(text, who)
+                    if dispute and who in trouble:
+                        self.say(role, who, dispute)
+                        results = trouble[who].split("\nServer log:")[0]  # a traceback would show QA the code
+                        answer = self.ask(who, f"{brief}\n\n# Your tests\n{exams[who]}\n\n# Results\n{results}\n\n# From {role}\n{dispute}")
+                        self.say(who, role, parse_messages(answer, role))
+                        exams[who] = parse_files(answer).get("test_app.py", exams[who])
+        self.log.note("out_of_rounds")
+
+    def _sit(self, who: str, exams: dict, files: dict[str, str], brief: str) -> str:
+        """Run one tester's file. A file that tests nothing gets one repair, then blocks the release."""
+        for chance in range(2):
+            tests = exams[who]
+            report = self.check(files, tests)
+            wrong = problems(report)
+            if not report["boots"] or (tests and report["tests"] and not report.get("test_file_error")):
+                return wrong
+            wrong = wrong or "No tests ran: test_app.py is missing or has no test functions."
+            if chance:
+                return f"{who}'s tests do not run, so nothing is proven. {wrong}"
+            self.say("sandbox", who, wrong)
+            answer = self.ask(who, f"{brief}\n\n# Your tests\n{tests}\n\n# Result\n{wrong}\n\nWrite the corrected file.")
+            exams[who] = parse_files(answer).get("test_app.py", tests)
+        return ""
+
+    def _rule(self, stuck: set[tuple[str, str]], exams: dict, trouble: dict, files: dict[str, str], brief: str) -> bool:
+        """A test failed twice in a row. The auditor says who is wrong. A wrong test goes, and never the last one of a file."""
+        points = "\n\n".join(f"## {name}, from {who}\n{bodies(exams[who], [name])}\nResult: "
+                             + next(line for line in trouble[who].splitlines() if line.startswith(f"{name}: ")) for who, name in sorted(stuck))
+        text = self.ask("auditor", f"{brief}\n\n# Code\n{show(files)}\n\n# Tests to rule on\n{points}")
+        self.say("auditor", "everyone", text)
+        wrong = {n for n, v in re.findall(r'<ruling test="(\w+)" verdict="(\w+)">', text) if v == "wrong"}
+        dropped = False
+        for who in {w for w, _ in stuck}:
+            names = {n for w, n in stuck if w == who} & wrong
+            if names and re.search(r"^def test", left := without(exams[who], names), re.M):
+                exams[who], dropped = left, True
+                self.log.note("test_dropped", tester=who, tests=sorted(names))
+        return dropped
+
     def _builders(self) -> list[str]:
         return [r for r in self.team if r in ("backend", "frontend")]
 
@@ -251,6 +368,11 @@ class Company:
                 self.log.note("commit", role=role, path=path, lines=body.count("\n"))
             else:
                 self.log.note("blocked_write", role=role, path=path)
+
+    def _plain(self, request: str) -> None:
+        """One prompt, one answer, no advice, no tests: the way most people use a chatbot."""
+        files = {p: c for p, c in parse_files(self.ask("plain", request)).items() if in_lane("solo", p)}
+        self.best = (0, files, None)
 
     def _solo(self, request: str) -> None:
         """One agent, same model, same sandbox, spending until the budget is gone."""

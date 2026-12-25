@@ -29,7 +29,7 @@ def line(e: dict) -> str | None:
         tests = e["report"]["tests"]
         return f"sandbox    {sum(not v for v in tests.values())}/{len(tests)} tests pass" if e["report"]["boots"] else "sandbox    app does not start"
     if kind == "verdict":
-        return f"reviewer   {'approves' if e['approved'] else 'asks for changes'}"
+        return f"verdict    {'approved' if e['approved'] else 'changes needed'}"
     if kind == "ticket_status":
         return f"---------- {e['status']} (${e['spent']:.4f} spent)"
     if kind == "deploy":
@@ -75,12 +75,13 @@ def main(argv: list[str] | None = None) -> int:
     team = tuple(a.team.split(","))
     if strangers := set(team) - set(ROLES):
         p.error(f"no such role: {', '.join(sorted(strangers))}")
-    if a.deploy and "reviewer" not in team:
-        p.error("--deploy needs a reviewer on the team")
-    if team != ("solo",) and ("solo" in team or not {"backend", "frontend"} & set(team)):
-        p.error("a team needs a backend or frontend agent, and solo works alone")
+    if a.deploy and not {"reviewer", "auditor"} & set(team):
+        p.error("--deploy needs a reviewer or an auditor on the team")
     model = AnthropicAPI(a.model, *a.api) if a.api else ClaudeCLI(a.model)
-    company = Company(LiveLog(a.out / "log.jsonl"), model, Sandbox("headcount-box"), team, a.budget)
+    try:
+        company = Company(LiveLog(a.out / "log.jsonl"), model, Sandbox("headcount-box"), team, a.budget)
+    except ValueError as e:
+        p.error(str(e))
     base, binary = None, {}
     if a.base:  # hidden files stay out: .env must never reach a prompt
         names = [f.relative_to(a.base) for f in sorted(a.base.rglob("*")) if f.is_file()]
@@ -106,9 +107,10 @@ def main(argv: list[str] | None = None) -> int:
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
 
-    write(a.out / "app")
     done = company.approved
-    print(f"{'approved' if done else 'NOT approved: best version kept'}, ${company.spent:.4f}, {a.out / 'app'}")
+    place = a.out / ("app" if done or not {"reviewer", "auditor"} & set(team) else "rejected")  # a rejected app never lands where a finished one would
+    write(place)
+    print(f"{'approved' if done else 'NOT approved: this is a draft, do not use it'}, ${company.spent:.4f}, {place}")
     if done and a.deploy:
         with tempfile.TemporaryDirectory() as fresh:  # only what this build made, whatever else is lying in out/app
             write(Path(fresh) / "app")

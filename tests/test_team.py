@@ -238,7 +238,8 @@ def test_deploy_runs_only_after_an_approval_and_binary_files_survive(tmp_path, m
     (tmp_path / "old/font.woff2").write_bytes(b"\xff\xfe\x00")
     main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / "o"), "--team", "backend,qa,reviewer", "--base", str(tmp_path / "old"), "--deploy", f"ls > {tmp_path}/deployed"])
     assert (tmp_path / "deployed").exists() == deployed
-    assert (tmp_path / "o/app/font.woff2").read_bytes() == b"\xff\xfe\x00"
+    assert (tmp_path / "o" / ("app" if deployed else "rejected") / "font.woff2").read_bytes() == b"\xff\xfe\x00"
+    assert (tmp_path / "o/app").exists() == deployed  # a rejected app never lands where a finished one would
 
 
 def test_a_dotted_path_does_not_leave_the_lane(tmp_path):

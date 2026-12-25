@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from bench import grade, run
+from bench.suites import Suite
 from headcount.llm import AnthropicAPI, ClaudeCLI, ModelError
 from headcount.log import EventLog
 
@@ -46,10 +47,12 @@ def test_a_reply_cut_off_at_the_limit_is_not_accepted(reason, ok):
         assert e.value.cost == 2.0
 
 
-def test_solo_gets_exactly_what_the_team_spent(tmp_path, monkeypatch):
-    monkeypatch.setattr(run, "RUNS", tmp_path)
-    EventLog(tmp_path / "team/Login/1.jsonl").note("shipped", files={}, spent=0.031)
-    assert run.budget_for("solo", "Login", 1) == 0.031 and run.budget_for("team", "Login", 1) == run.CAP
+def test_solo_gets_exactly_what_the_team_spent(tmp_path):
+    for name in ("baxbench", "fresh"):
+        suite = Suite(name)
+        suite.runs = tmp_path / name
+        EventLog(suite.runs / suite.lead / "Login/1.jsonl").note("shipped", files={}, spent=0.031)
+        assert run.budget_for(suite, "solo", "Login", 1) == 0.031 and run.budget_for(suite, suite.lead, "Login", 1) == run.CAP
 
 
 def test_the_first_draft_is_the_first_answer_without_its_tests():
