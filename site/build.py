@@ -1,4 +1,4 @@
-"""Fill site/template.html from bench/results.json and site/copy.json into site/index.html.
+"""Fill site/template.html from bench/results.json, bench/unseen_results.json and site/copy.json into site/index.html.
 
 Every score and audit cost comes from the results file.
 """
@@ -9,6 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 R = json.loads((HERE.parent / "bench/results.json").read_text())
+R2 = json.loads((HERE.parent / "bench/unseen_results.json").read_text())
 COPY = json.loads((HERE / "copy.json").read_text())
 HIRES = {"no_pm": "Product manager", "no_architect": "Software architect", "no_qa": "QA tester", "no_reviewer": "Code reviewer"}
 METRIC = "safe"
@@ -41,11 +42,15 @@ def payroll() -> str:
         </div>'''
 
 
-def bars() -> str:
-    names = {"one_shot": ("One agent, first try", ""), "solo": ("One agent, same money", ""), "team": ("The team of five", "lead-bar")}
+FIRST = {"one_shot": ("One agent, first try", ""), "solo": ("One agent, same money", ""), "team": ("The team of five", "lead-bar")}
+SECOND = {"one_shot": ("One agent, first try", ""), "solo": ("One agent, same money", ""), "best_of": ("One agent, best of many drafts", ""),
+          "team": ("The first team", ""), "proof": ("The second team", "lead-bar")}
+
+
+def bars(names: dict, R: dict) -> str:
     return '<ul class="bars">' + "".join(
         f'<li class="{cls}"><div>{name}<small>{100 * R["arms"][a]["cost"]:.1f} cents per app</small></div>'
-        f'<span><i style="--w:{100 * R["arms"][a][METRIC][0]:.1f}%"></i></span><strong>{100 * R["arms"][a][METRIC][0]:.0f}%</strong></li>'
+        f'<span><i style="--w:{100 * R["arms"][a][METRIC][0]:.1f}%"></i></span><strong>{math.floor(100 * R["arms"][a][METRIC][0] + 0.5)}%</strong></li>'
         for a, (name, cls) in names.items()) + "</ul>"
 
 
@@ -53,7 +58,9 @@ def main() -> None:
     html = (HERE / "template.html").read_text()
     for key, text in COPY.items():
         html = html.replace(f"@@{key}@@", text)
-    html = html.replace("{{PAY}}", payroll()).replace("{{BARS}}", bars())
+    html = html.replace("{{PAY}}", payroll()).replace("{{BARS}}", bars(FIRST, R)).replace("{{BARS2}}", bars(SECOND, R2))
+    mid, lo, hi = R2["vs_proof"]["team"][METRIC]
+    html = html.replace("{{DIFF2}}", f"{points(mid)} points, 95% interval {points(lo)} to {points(hi)}")
     for a, r in R["arms"].items():  # {{team.safe}} is a percentage, {{team.cost}} is cents
         for m in ("works", "safe"):
             html = html.replace(f"{{{{{a}.{m}}}}}", f"{100 * r[m][0]:.0f}%")

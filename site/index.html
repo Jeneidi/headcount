@@ -166,6 +166,10 @@
           <div class="pay-row axis"><span></span><div class="ends"><span>better without them</span><span>better with them</span></div><span></span></div>
         </div>
         <p class="prose">The black line is the likely range. A score of +8 points means about 8 more apps in every 100 pass with them. If the line crosses the middle, the difference could be luck. All four cross it. The product manager looks the most useful so far.</p>
+        <h3 class="h3">Then I built a second team. It did not win.</h3>
+        <p class="prose">I redesigned the team to spend money only where a test proved a problem, and tried it on 40 new apps nobody had looked at. This is how many worked and survived the attacks.</p>
+        <ul class="bars"><li class=""><div>One agent, first try<small>1.4 cents per app</small></div><span><i style="--w:80.0%"></i></span><strong>80%</strong></li><li class=""><div>One agent, same money<small>4.2 cents per app</small></div><span><i style="--w:80.0%"></i></span><strong>80%</strong></li><li class=""><div>One agent, best of many drafts<small>4.1 cents per app</small></div><span><i style="--w:74.2%"></i></span><strong>74%</strong></li><li class=""><div>The first team<small>5.6 cents per app</small></div><span><i style="--w:72.5%"></i></span><strong>73%</strong></li><li class="lead-bar"><div>The second team<small>3.8 cents per app</small></div><span><i style="--w:72.5%"></i></span><strong>73%</strong></li></ul>
+        <p class="prose">The new team tied with the old one, so the old one stays. One agent working alone scored highest, even on its first try, but the gap is small enough to be luck. These apps are easier than the first 28, so the two charts cannot be compared.</p>
       </div>
     </section>
 
@@ -205,6 +209,7 @@
       <div class="tech">
         <div><h3>The test</h3><p>28 backend apps from BaxBench, 3 repeats, 84 runs per team. An app passes only if every functional test passes and no exploit works.</p></div>
         <div><h3>Equal money</h3><p>The single agent gets the same model, sandbox and advice, and as much money as the team spent on that app. Team minus single agent: +4 points, 95% interval −5 to +12.</p></div>
+        <div><h3>The second audit</h3><p>40 apps from AutoBaxBench, 3 repeats, 480 builds, plan committed first. Second team minus first: 0 points, 95% interval −12 to +12. It cost less, but the interval reaches below the −5 the plan allowed, so it was not adopted.</p></div>
         <div><h3>The error bars</h3><p>10,000 bootstrap draws that resample whole apps, because repeats of one app are not independent. The plan was committed before the main run.</p></div>
         <div><h3>The models</h3><p>claude-haiku-5-5 for the audit, claude-opus-5-6 for Roomkeep. A bigger model or bigger apps could change the answer.</p></div>
         <div><h3>The sandbox</h3><p>The app and its tests get a Docker container each, with no network, no root, no capabilities and a read-only disk. Every test gets a fresh server and database.</p></div>

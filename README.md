@@ -35,6 +35,27 @@ The team here is five agents: BaxBench only grades servers, so the frontend agen
 - The single agent actually spent 8% more than the team, because its last call can go over. That favours the single agent.
 - No row passes FrameExtract or ShopOverview. In ShopOverview, 10 of the 21 apps refuse the test's sign-up, whose password is five letters long, and the other 11 refuse the test's product file. FrameExtract looks unfair: it wants an image that matches, byte for byte, one made by my Mac's own ffmpeg. 11 of its 21 apps returned an image that did not match, and the other 10 failed outright. I left it in because the plan did. Checked afterwards: dropping FrameExtract, or accepting those 11 images, leaves every interval including zero.
 
+## Then I built a second team, and it did not win
+
+The logs of the first audit showed where the money went: a third of it on fix rounds that rarely helped. So I designed a second team that spends only where there is proof of a problem. Two developers build the app apart, both apps sit the same tests, and the architect rules only where they differ. Then I tested it on 40 new apps from [AutoBaxBench](https://github.com/eth-sri/AutoBaxBuilder) that nobody involved had opened, 480 builds in all, with the [plan](bench/PLAN2.md) committed first.
+
+| Who builds | Works and safe | Second team is better by, in points | Works | Cost per app |
+|---|---|---|---|---|
+| One agent, first try | 80% (68 to 91) | -7.5 (-16.7 to 0.0) | 86% (74 to 95) | 1.4 cents |
+| One agent, same money | 80% (68 to 92) | -7.5 (-16.7 to 0.0) | 85% (72 to 95) | 4.2 cents |
+| One agent, draft after draft, best one ships | 74.2% (61 to 86) | -1.7 (-12.5 to +9.2) | 85% (72 to 95) | 4.1 cents |
+| First team | 72.5% (59 to 84) | 0.0 (-11.7 to +11.7) | 94% (87 to 100) | 5.6 cents |
+| **Second team** | 72.5% (59 to 84) |  | 77% (64 to 88) | 3.8 cents |
+
+**The second team scored the same as the first, so by the rule set in advance the first team stays.** It costs a third less, but it could be up to 12 points worse, and the plan allowed 5.
+
+- At the same price, drafting again and again was not shown to be worse than the second team. Neither was one agent working alone.
+- One agent's first answer had the joint highest score, for about a third of the second team's cost. The gap is not proven.
+- The first team's apps worked most often, 94% against 85% for one agent (+9.2 points, 0.8 to 20.0), but they were not safer, and that team spent a third more. This comparison was not planned, so treat it as a lead, not a finding.
+- The second team's apps worked least often. I have not read the hidden tests to find out why, because that would spoil these apps for the next attempt.
+
+These apps are easier than the first 28 and the agents got new advice, so do not compare scores between the two audits. The second team's code is at the tag `audit-2`, not on `main`.
+
 ## How a request becomes an app
 
 ```
@@ -90,6 +111,8 @@ pip install -e ".[test]" && pytest -q      # the sandbox tests need Docker
 
 To repeat the whole audit, check out the tag `audit` and build the image from there. Then clone BaxBench at `de885cd` into `downloads/baxbench`, `pip install -e ".[bench]"`, then run `python bench/run.py --reps 0 1 2`, `python bench/grade.py` and `python bench/analyze.py`.
 
+The second audit is the same with the tag `audit-2`, AutoBaxBuilder at `017319a` in `downloads/autobaxbuilder`, and `--suite unseen` on all three commands. From that tag, `python bench/analyze.py --suite unseen` also rebuilds the second table without any downloads.
+
 ## Files
 
 | File | Role |
@@ -99,7 +122,7 @@ To repeat the whole audit, check out the tag `audit` and build the image from th
 | `headcount/sandbox.py` | Runs code written by a model with nothing to steal and nowhere to go |
 | `headcount/log.py` | The hash-chained event log behind resume and replay |
 | `headcount/llm.py` | Claude Code, the Anthropic API, and a fake model for tests |
-| `bench/` | The audit: plan, runner, grader, analysis, results, and every single grade in `grades.csv` |
+| `bench/` | Both audits: plans, runner, grader, analysis, results, and every single grade in `grades.csv` and `unseen_grades.csv` |
 | `showcase/` | Roomkeep, both briefs and both logs |
 | `site/` | The page. Every score and audit cost on it is filled in from `bench/results.json` |
 
@@ -110,7 +133,7 @@ To repeat the whole audit, check out the tag `audit` and build the image from th
 - The frontend agent is not in the audit, because BaxBench only grades servers.
 - The team without QA had a second handicap: its reviewer was still told that the tests pass. So the QA row mixes two effects. The prompt is fixed, the audit was not run again.
 - Costs leave out model calls that failed and were tried again, because the audit did not record them.
-- The team works in one fixed order. Another way of organising the same roles might do better.
+- The team works in one fixed order. I tried one other way of organising it, and it was not shown to be better. Others might be.
 
 ## Where the ideas come from
 
