@@ -66,12 +66,16 @@ def problems(report: dict) -> str:
     return f"{len(bad)} of {len(report['tests'])} tests fail.\n" + "\n".join(bad) + (f"\nServer log:\n{trace}" if trace else "")
 
 
+def functions(tests: str | None) -> dict[str, str]:
+    """{name: source} of the test functions in a file. Empty when the file is not valid Python."""
+    try:
+        return {n.name: ast.unparse(n) for n in ast.parse(tests or "").body if getattr(n, "name", "").startswith("test")}
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return {}
+
+
 def without(tests: str, names: set[str]) -> str:
     return ast.unparse(ast.Module([n for n in ast.parse(tests).body if getattr(n, "name", "") not in names], []))
-
-
-def bodies(tests: str, names: list[str]) -> str:
-    return "\n\n".join(ast.unparse(n) for n in ast.parse(tests).body if getattr(n, "name", "") in names)
 
 
 BROKEN = re.compile(r"NameError|ImportError|ModuleNotFoundError|TypeError: call\(\)")  # the test is at fault, not the app
@@ -86,23 +90,18 @@ def exam_in(text: str) -> str | None:
     return tests
 
 
-def holes(audit: str) -> tuple[dict[str, str], list[str]]:
-    """What the auditor says is wrong: {test that proves it: finding}, and the findings that have no test.
+def holes(audit: str) -> list[tuple[str, str, list[str]]]:
+    """What the auditor says is wrong: (area, finding, the tests that prove it).
     An area without a verdict is a finding too. Silence is not a signature."""
-    claims, bare, seen = {}, [], set()
+    found, seen = [], set()
     for head, text in re.findall(r"<check ([^>]*)>(.*?)</check>", audit, re.S):
         tag = dict(re.findall(r'(\w+)="([^"]*)"', head))
         area, verdict = tag.get("area", ""), tag.get("verdict", "")
         if area in AREAS and verdict:
             seen.add(area)
-            finding = f"{area}: {text.strip()}"
-            if verdict in ("ok", "none"):
-                continue
-            if name := tag.get("test"):
-                claims[name] = f"{claims[name]}\n{finding}" if name in claims else finding
-            else:
-                bare.append(finding)
-    return claims, bare + [f"{a}: the auditor gave no verdict" for a in AREAS if a not in seen]
+            if verdict not in ("ok", "none"):
+                found.append((area, f"{area}: {text.strip()}", re.findall(r"test\w+", tag.get("test", ""))))
+    return found + [(a, f"{a}: the auditor gave no verdict", []) for a in AREAS if a not in seen]
 
 
 def changes(old: dict[str, str], new: dict[str, str]) -> str:
@@ -117,7 +116,7 @@ class Company:
     sandbox: Sandbox
     team: tuple[str, ...] = FULL_TEAM
     budget: float = 1.0  # US dollars. No call starts once this is spent
-    rounds: int = 4  # fix rounds before the best version so far ships
+    rounds: int = 6  # fix rounds before the best version so far ships
     spent: float = 0.0
     approved: bool = False  # by the reviewer, in this run
     base: dict[str, str] = field(default_factory=dict)
@@ -290,7 +289,7 @@ class Company:
         """Nobody here can wave a problem through, and nobody can block with an opinion. QA tests what was asked and
         never hears about the security floor, so it speaks for the ordinary user. The security engineer attacks the
         real code. The auditor sees only the request, the rules and the code, never the team's reasons, and has to
-        prove a hole with a test that fails. The app is approved when every test passes and every area is cleared."""
+        prove a hole with a test that fails. The app is approved when every test passes and no objection of weight is left."""
         plain = f"# Request\n{request}\n\n# House rules\n{PLAIN}"
         brief = f"# Request\n{request}\n\n# House rules\n{HOUSE}"
         code = {r: f"\n\n# The app as it is today\n{show(self._sees(r, self.base))}" if self.base else "" for r in self._builders()}
@@ -301,18 +300,16 @@ class Company:
         files = dict(self.base)
         for role in self._builders():
             self._commit(role, texts[role], files)
-        exams: dict[str, str | None] = {"qa": exam_in(texts["qa"]), "security": None, "auditor": None}
-        briefs = {"qa": plain, "security": brief, "auditor": brief}
-        unproven: set[str] = set()  # areas with a finding but no test: they count at the first look, later only if still open
-        still_open: set[str] = set()
+        exams: dict[str, str | None] = {"qa": exam_in(texts["qa"]), "security": None}  # and one more file for every hole the auditor proves
+        briefs = {"qa": plain}
+        still_open: set[str] = set()  # areas that blocked at the last look
         audited: tuple[dict[str, str], str] | None = None  # the code the auditor last saw, and what it found
         failures: Counter = Counter()  # (who, test): rounds it has failed in. Two sides that disagree take turns, so not only in a row
 
-        rounds = self.rounds + 2  # three sides have to be satisfied here, not two
-        for turn in range(rounds + 1):
+        for turn in range(self.rounds + 1):
             self.move("testing")
             self.best = (0, dict(files), None)  # a draft. Only an approval makes it a release
-            trouble = {who: self._sit(who, exams, files, briefs[who]) for who in exams if who == "qa" or exams[who]}
+            trouble = {who: self._sit(who, exams, files, briefs.get(who, brief)) for who in exams if who == "qa" or exams[who]}
             if not any(trouble.values()):
                 self.move("audit")
                 look = "Audit it."
@@ -328,15 +325,12 @@ class Company:
                 if "security" in said:
                     exams["security"] = exam_in(said["security"])
                     trouble["security"] = self._sit("security", exams, files, brief)
-                claims, bare = holes(said["auditor"])
-                area = lambda finding: finding.partition(":")[0]
+                found = holes(said["auditor"])
                 if audited:  # QA's tests and the earlier proofs already guard the rest, so only a serious or a reopened hole counts now
-                    claims = {n: f for n, f in claims.items() if area(f) in (*SERIOUS, *still_open)}
-                    bare = [f for f in bare if area(f) in unproven or f.endswith("gave no verdict")]
-                unproven = {area(f) for f in bare}
-                proof = self._prove(claims, exam_in(said["auditor"]), files, exams)
-                trouble["auditor"] = "\n\n".join(x for x in (proof, *bare) if x)
-                still_open = unproven | {area(f) for n, f in claims.items() if f in proof}
+                    found = [f for f in found if f[0] in (*SERIOUS, *still_open) or f[1].endswith("gave no verdict")]
+                stands = self._prove(found, exam_in(said["auditor"]), files, exams)
+                trouble["auditor"] = "\n\n".join(text for _, text in stands)
+                still_open = {area for area, _ in stands}
                 audited = dict(files), trouble["auditor"] or "Nothing."
                 self.log.note("verdict", approved=not trouble["auditor"], text=said["auditor"])
             trouble = {who: text for who, text in trouble.items() if text}
@@ -344,45 +338,40 @@ class Company:
                 self.approved = True
                 self.move("done")
                 return
-            if turn == rounds:
+            if turn == self.rounds:
                 break
-            failing = {(who, n) for who in trouble if who in exams for n in re.findall(r"^(test\w+): ", trouble[who], re.M) if f"def {n}(" in (exams[who] or "")}
+            failing = {(who, n) for who in trouble for n in re.findall(r"^(test\w+): ", trouble[who], re.M) if n in functions(exams.get(who))}
             failures.update(failing)
             if any(failures[x] > 1 for x in failing):  # two sides cannot agree, so someone who is on neither rules
-                rivals = {(who, n) for who, n in failures if f"def {n}(" in (exams[who] or "")}
+                rivals = {(who, n) for who, n in failures if n in functions(exams.get(who))}
                 if self._rule(rivals, exams, trouble, files, brief):
                     failures.clear()
                     continue
             self.move("fixing")
-            findings = "\n\n".join(f"# From {who}\n{text}" + (f"\n\n# The tests from {who}\n{exams[who]}" if exams[who] else "") for who, text in trouble.items())
+            findings = "\n\n".join(f"# From {who}\n{text}" + (f"\n\n# The tests from {who}\n{exams[who]}" if exams.get(who) else "") for who, text in trouble.items())
             for who, text in trouble.items():
                 self.say(who, "builders", text)
             for role in self._builders():
                 text = self.ask(role, f"{brief}\n\n# Code now\n{show(self._sees(role, files))}\n\n{findings}\n\nFix what is yours, and keep everything that works working. "
-                                      "If nothing is yours, say so. To dispute a test, write <message to=\"qa\"> or <message to=\"security\">.")
+                                      "If nothing is yours, say so. If you are sure a test is wrong, leave it failing: the auditor rules on it, not you and not its author.")
                 self._commit(role, text, files)
-                for who in ("qa", "security"):  # nobody argues with the auditor
-                    dispute = parse_messages(text, who)
-                    if dispute and who in trouble:
-                        self.say(role, who, dispute)
-                        results = trouble[who].split("\nServer log:")[0]  # a traceback would show QA the code
-                        answer = self.ask(who, f"{briefs[who]}\n\n# Your tests\n{exams[who]}\n\n# Results\n{results}\n\n# From {role}\n{dispute}")
-                        self.say(who, role, parse_messages(answer, role))
-                        exams[who] = exam_in(answer) or exams[who]
         self.log.note("out_of_rounds")
 
-    def _prove(self, claims: dict[str, str], tests: str | None, files: dict[str, str], exams: dict) -> str:
-        """Run the auditor's proofs. A test that fails stands, and stays for every later version. The rest is opinion."""
-        if not claims:
-            return ""
-        report = self.check(files, tests) if tests else {"boots": True, "tests": {}}
-        if not tests or report.get("test_file_error"):  # it claims a hole and shows nothing that runs: not a signature either
-            return "\n\n".join(claims.values())
-        stands = {n: f"{claims[n]}\n{n}: {err}" for n, err in report["tests"].items() if err and n in claims}
-        self.log.note("claims", proven=sorted(stands), thrown_out=sorted(claims.keys() - stands.keys()))
-        if stands:
-            exams["auditor"] = (exams["auditor"] or "") + "\n" + without(tests, set(report["tests"]) - stands.keys()) + "\n"  # earlier proofs stay
-        return "\n\n".join(stands.values())
+    def _prove(self, found: list, tests: str | None, files: dict[str, str], exams: dict) -> list[tuple[str, str]]:
+        """Run the auditor's proofs and return the findings that stand. A claim is thrown out only when every test it
+        names has run and passed. A proof that worked is kept as a file of its own and run on every later version."""
+        claimed = {n for _, _, names in found for n in names}
+        if not claimed:
+            return [(area, text) for area, text, _ in found]
+        report = self.check(files, tests) if tests else {"boots": False, "tests": {}}
+        ran = {} if not report["boots"] or report.get("test_file_error") else report["tests"]
+        failed = {n for n in claimed if ran.get(n)}
+        stands = [(area, "\n".join([text, *(f"{n}: {ran[n]}" if n in failed else f"{n} did not run" for n in names if n in failed or n not in ran)]))
+                  for area, text, names in found if not names or any(n in failed or n not in ran for n in names)]
+        self.log.note("claims", proven=sorted(failed), not_run=sorted(claimed - ran.keys()), thrown_out=sorted(n for n in claimed & ran.keys() if not ran[n]))
+        if failed:
+            exams[f"auditor{len([w for w in exams if w.startswith('auditor')]) + 1}"] = without(tests, functions(tests).keys() - failed)
+        return stands
 
     def _sit(self, who: str, exams: dict, files: dict[str, str], brief: str) -> str:
         """Run one tester's file. A file that tests nothing gets one repair, then blocks the release."""
@@ -391,29 +380,39 @@ class Company:
             report = self.check(files, tests)
             wrong = problems(report)
             runs = tests and report["tests"] and not report.get("test_file_error")
-            if not report["boots"] or (runs and (chance or not any(err and BROKEN.match(err) for err in report["tests"].values()))):
+            broken = {n for n, err in report["tests"].items() if err and BROKEN.match(err)}
+            if not report["boots"] or (runs and (chance or not broken)):
                 return wrong
             wrong = wrong or "No tests ran: test_app.py is missing or has no test functions."
             if chance:
                 return f"{who}'s tests do not run, so nothing is proven. {wrong}"
             self.say("sandbox", who, wrong)
-            answer = self.ask(who, f"{brief}\n\n# Your tests\n{tests}\n\n# Result\n{wrong}\n\nWrite the corrected file.")
-            exams[who] = exam_in(answer) or tests
+            answer = exam_in(self.ask(who.rstrip("0123456789"), f"{brief}\n\n# Your tests\n{tests}\n\n# Result\n{wrong}\n\nWrite the corrected file."))
+            old, new = functions(tests), functions(answer)
+            caught = {n for n, err in report["tests"].items() if err} - broken  # a repair may not lose what already caught the app
+            if answer and all(new.get(n) == old.get(n) for n in caught):
+                exams[who] = answer
         return ""
 
     def _rule(self, stuck: set[tuple[str, str]], exams: dict, trouble: dict, files: dict[str, str], brief: str) -> bool:
         """A test failed twice. The auditor sees it next to every other test that ever failed, because the two may
-        contradict each other, and says who is wrong. A wrong test goes, but never the last one of QA or security."""
+        contradict each other, and says who is wrong. This is the only way a test ever goes, and QA and security keep one."""
         result = lambda who, name: next((x for x in trouble.get(who, "").splitlines() if x.startswith(f"{name}: ")), "passes now, failed on an earlier version")
-        points = "\n\n".join(f"## {name}, from {who}\n{bodies(exams[who], [name])}\nResult: {result(who, name)}" for who, name in sorted(stuck))
+        points = "\n\n".join(f"## {name}, from {who}\n{functions(exams[who])[name]}\nResult: {result(who, name)}" for who, name in sorted(stuck))
         text = self.ask("auditor", f"{brief}\n\n# Code\n{show(files)}\n\n# Tests to rule on\n{points}")
         self.say("auditor", "everyone", text)
-        wrong = {n for n, v in re.findall(r'<ruling test="(\w+)" verdict="(\w+)">', text) if v == "wrong"}
+        said: dict[tuple[str, str], set[str]] = {}
+        for head in re.findall(r"<ruling ([^>]*)>", text):
+            tag = dict(re.findall(r'(\w+)="([^"]*)"', head))
+            meant = [x for x in stuck if x[1] == tag.get("test") and tag.get("from", x[0]) == x[0]]
+            if len(meant) == 1:  # a name that two testers use, without saying whose, settles nothing
+                said.setdefault(meant[0], set()).add(tag.get("verdict", ""))
         dropped = False
         for who in {w for w, _ in stuck}:
-            names = {n for w, n in stuck if w == who} & wrong
-            if names and (re.search(r"^def test", left := without(exams[who], names), re.M) or who == "auditor"):
-                exams[who], dropped = left if "def test" in left else None, True  # the auditor may withdraw its only proof
+            names = {n for (w, n), verdicts in said.items() if w == who and verdicts == {"wrong"}}
+            left = without(exams[who], names)
+            if names and (functions(left) or who.startswith("auditor")):
+                exams[who], dropped = left if functions(left) else None, True
                 self.log.note("test_dropped", tester=who, tests=sorted(names))
         return dropped
 

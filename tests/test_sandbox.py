@@ -177,3 +177,9 @@ def test_files_only(): assert call("POST", "/form", files={"f": ("a.txt", b"hi")
 def test_secret(): assert call("GET", "/secret").text == os.environ["APP_SECRET"]
 """)
     assert r["tests"] == {"test_both": None, "test_form": None, "test_files_only": None, "test_secret": None}, r
+
+
+def test_a_test_that_did_not_run_is_not_a_pass():
+    many = "from client import call\nasync def test_async(): assert False\n" + "\n".join(f"def test_{i}(): pass" for i in range(26))
+    r = Sandbox("headcount-box").run({"app.py": FORM}, many)
+    assert "plain function" in r["tests"]["test_async"] and "not run" in r["tests"]["test_25"] and r["tests"]["test_1"] is None, r["tests"]

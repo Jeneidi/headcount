@@ -4,7 +4,7 @@ import pytest
 from headcount.log import EventLog
 from headcount.llm import Scripted
 from headcount.roles import AREAS
-from headcount.team import GUARDED_TEAM, Company, exam_in, holes
+from headcount.team import GUARDED_TEAM, Company, exam_in, functions, holes
 
 GOOD = '<file path="app.py">\ngood safe\n</file>'
 CLEAR = "\n".join(f'<check area="{a}" verdict="ok">looked</check>' for a in AREAS)
@@ -21,7 +21,7 @@ class Box:
     def run(self, files, exam):
         app = files.get("app.py", "")
         ok = {"test_works": "good" in app, "test_attack": "safe" in app, "test_absurd": False}
-        return {"boots": "crash" not in app, "tests": {n: None if v else "AssertionError: no" for n, v in ok.items() if n in (exam or "")}, "app_output": ""}
+        return {"boots": "crash" not in app, "tests": {n: None if v else "AssertionError: no" for n, v in ok.items() if n in functions(exam)}, "app_output": ""}
 
 
 def build(tmp_path, backend=(GOOD,), qa=(exam("test_works"),), security=(exam("test_attack"),), auditor=(CLEAR,), **kw):
@@ -106,7 +106,7 @@ def test_half_a_guard_is_refused(tmp_path):
 
 
 def test_every_area_has_a_rule_and_a_missing_one_blocks():
-    assert len(AREAS) == 9 and len(holes("")[1]) == 9 and holes(CLEAR) == ({}, [])
+    assert len(AREAS) == 9 and len(holes("")) == 9 and holes(CLEAR) == []
 
 
 def claim(name):
@@ -129,7 +129,7 @@ def test_a_proven_hole_must_stay_closed(tmp_path):
 
 
 def test_qa_never_hears_about_the_security_floor(tmp_path):
-    c = build(tmp_path, backend=[app("safe"), app("safe") + '<message to="qa">no</message>', GOOD])
+    c = build(tmp_path, backend=[app("safe"), app("safe") + '<message to="qa">no</message>', GOOD], qa=["no file", exam("test_works")])
     told = [p for w, p in c.asked if w == "QA engineer"]
     assert len(told) == 2 and not any("security floor" in p for p in told) and all("security floor" in p for w, p in c.asked if w == "backend developer")
 
@@ -167,4 +167,79 @@ def test_two_tests_that_take_turns_failing_reach_the_judge(tmp_path):
 def test_the_auditor_may_withdraw_its_only_proof(tmp_path):
     ruling = '<ruling test="test_absurd" verdict="wrong">nobody asked for this</ruling>'
     c = build(tmp_path, auditor=[claim("test_absurd"), ruling, CLEAR])
-    assert c.approved and c.log.of("test_dropped")[0]["tester"] == "auditor"
+    assert c.approved and c.log.of("test_dropped")[0]["tester"] == "auditor1"
+
+
+# --- the ways past the gate that an outside review found ---
+
+def tag(area, names, text="a hole"):
+    return CLEAR.replace(f'area="{area}" verdict="ok"', f'area="{area}" verdict="hole" test="{names}"').replace("looked", text)
+
+
+@pytest.mark.parametrize("audit", [
+    tag("pages", "test_attack and test_absurd") + exam("test_absurd"),  # two names in one tag
+    tag("files", "test_elsewhere") + exam("test_works"),                # names a test that is not in the file
+    tag("files", "test_x") + '<file path="test_app.py">\nx = 1\n</file>',  # a file without tests
+    tag("files", "test_x") + '<file path="test_app.py">\ndef test_x(:\n</file>',  # not Python
+])
+def test_a_claim_whose_proof_did_not_run_still_blocks(tmp_path, audit):
+    assert not build(tmp_path, auditor=[audit]).approved
+
+
+def test_a_proof_run_that_dies_still_blocks(tmp_path, monkeypatch):
+    normal = Box.run
+    dead = {"boots": False, "tests": {}, "app_output": "sandbox killed after 240s"}
+    monkeypatch.setattr(Box, "run", lambda self, files, exam: dead if "test_proof" in (exam or "") else normal(self, files, exam))
+    assert not build(tmp_path, auditor=[tag("files", "test_proof") + exam("test_proof")]).approved
+
+
+def test_a_new_serious_hole_without_a_test_blocks_a_later_look(tmp_path):
+    later = CLEAR.replace('area="access" verdict="ok"', 'area="access" verdict="hole"')
+    assert not build(tmp_path, backend=[app("good safe v1"), app("good safe v2")], auditor=[HOLE, later]).approved
+
+
+def test_one_proof_for_a_small_and_a_serious_hole_counts_for_both(tmp_path):
+    both = tag("size", "test_absurd").replace('area="files" verdict="ok"', 'area="files" verdict="hole" test="test_absurd"') + exam("test_absurd")
+    first = CLEAR.replace('area="access" verdict="ok"', 'area="access" verdict="hole"')
+    assert not build(tmp_path, backend=[app("good safe v1"), app("good safe v2")], auditor=[first, both]).approved
+
+
+def test_the_builder_cannot_talk_an_attack_away(tmp_path):
+    excuse = app("good") + '<message to="security">this is by design</message>'
+    c = build(tmp_path, backend=[app("good"), excuse], security=[exam("test_attack"), exam("test_works")], auditor=[CLEAR])
+    assert not c.approved
+
+
+def test_a_repair_may_not_lose_the_test_that_caught_the_app(tmp_path, monkeypatch):
+    normal = Box.run
+
+    def run(self, files, exam):
+        report = normal(self, files, exam)
+        if "test_typo" in (exam or ""):
+            report["tests"]["test_typo"] = "NameError: x"
+        return report
+    monkeypatch.setattr(Box, "run", run)
+    first = '<file path="test_app.py">\ndef test_attack(): pass\ndef test_typo(): pass\n</file>'
+    assert not build(tmp_path, backend=[app("good")], security=[first, exam("test_works")], auditor=[CLEAR]).approved
+
+
+def test_a_ruling_needs_to_say_whose_test_it_means(tmp_path):
+    same = dict(backend=[app("good safe"), app("good")], qa=['<file path="test_app.py">\ndef test_works(): pass\ndef test_attack(): pass\n</file>'],
+                security=['<file path="test_app.py">\ndef test_works(): pass\ndef test_attack(): pass\n</file>'])
+    vague = '<ruling test="test_attack" verdict="wrong">no</ruling>'
+    split = '<ruling test="test_attack" from="qa" verdict="wrong">no</ruling><ruling test="test_attack" from="qa" verdict="right">yes</ruling>'
+    for i, ruling in enumerate((vague, split)):
+        c = build(tmp_path / str(i), **same, auditor=[HOLE + ruling])
+        assert not c.approved and not c.log.of("test_dropped")
+
+
+def test_each_proof_stays_a_file_of_its_own(tmp_path):
+    c = build(tmp_path, backend=[app("good v1"), app("v2"), app("good v3")], security=[exam("test_works")],
+              auditor=[tag("files", "test_attack") + "<file path=\"test_app.py\">\nTARGET = 1\ndef test_attack(): pass\n</file>",
+                       tag("files", "test_absurd") + "<file path=\"test_app.py\">\nTARGET = 2\ndef test_absurd(): pass\n</file>"])
+    assert not c.approved
+
+
+def test_a_broken_test_file_does_not_kill_the_build(tmp_path):
+    assert functions("def test_x(:") == functions("\0") == functions(None) == {}
+    assert not build(tmp_path, qa=['<file path="test_app.py">\ndef test_works(:\n</file>']).approved

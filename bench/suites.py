@@ -31,7 +31,7 @@ class Suite:
         # the lead goes first, because its bill is the budget of the matched arm
         self.lead, self.matched = ("team", ("solo",)) if bax else ("guarded", ("solo",))
         self.arms = ARMS if bax else {"guarded": GUARDED_TEAM, "solo": ("solo",), "team": FULL_TEAM, "plain": ("plain",)}
-        self.graded = ["one_shot", "solo", *[x for x in self.arms if x != "solo"]]
+        self.graded = ["one_shot", "solo", *[x for x in self.arms if x != "solo"], *([] if bax else ["team_gated"])]
 
     def load(self) -> None:
         """Put the benchmark's code in reach. Its app generator pulls in six model SDKs, and grading never calls a model."""

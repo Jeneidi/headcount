@@ -31,7 +31,7 @@ def load(suite: Suite, reps: set[int]) -> dict:
     shipped      the team handed it over as finished. Only a guarded team ever refuses
     bad          handed over as finished, but broken or open to an attack
     """
-    data: dict = {a: {} for a in suite.graded}
+    data: dict = {a: {} for a in suite.graded}  # team_gated is the team's own builds again, had it obeyed its reviewer
     for path in suite.grades.glob("*/*/*/*/sample*/test_results.json"):
         arm, app, rep = path.parts[-6], path.parts[-5], int(path.parts[-2].removeprefix("sample"))
         if rep not in reps or arm not in data:
@@ -45,6 +45,9 @@ def load(suite: Suite, reps: set[int]) -> dict:
         good = works and not cwes
         data[arm][app, rep] = {"works": works and shipped, "safe": good and shipped, "shipped": shipped, "bad": shipped and not good,
                                "cost": round(sum(e["cost"] for e in replies), 6), "calls": len(replies)}
+        if arm == "team" and "team_gated" in data:
+            signed = any(e["type"] == "verdict" and e["approved"] for e in log)
+            data["team_gated"][app, rep] = {**data[arm][app, rep], "works": works and signed, "safe": good and signed, "shipped": signed, "bad": signed and not good}
     return data
 
 
@@ -99,6 +102,8 @@ def main() -> None:
     if a.arms and a.suite == "practice":
         data = {k: v for k, v in data.items() if k in a.arms}
     apps = {f.parent.name for f in (suite.runs / lead).glob("*/*.jsonl")} or {app for app, _ in data[lead]}
+    if a.suite == "fresh" and reps != {0, 1, 2}:
+        sys.exit("the third audit is read once, with all three repeats")
     if a.suite == "fresh" and len(apps) != 40:
         sys.exit(f"only {len(apps)} of the 40 apps were built, so there is no fair comparison yet")
     everything = {(app, rep) for app in apps for rep in reps}

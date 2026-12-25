@@ -104,11 +104,12 @@ if up and os.path.exists("/tmp/src/test_app.py"):
         tests = [(n, f) for n, f in vars(mod).items() if n.startswith("test") and callable(f)]
     except BaseException as e:
         tests = []; report["test_file_error"] = repr(e)[:500]
+    report["tests"].update({name: "not run: only the first 25 tests of a file run" for name, _ in tests[25:]})
     for name, fn in tests[:25]:
         try:
             assert start(), "the app did not start again for this test"  # a fresh server and an empty database each time
             signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("test took over 15s")))
-            signal.alarm(15); fn(); report["tests"][name] = None
+            signal.alarm(15); assert fn() is None, "a test must be a plain function that returns nothing"; report["tests"][name] = None
         except BaseException as e:
             tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("test_app.py")]
             where = f" at: {tb[-1].line}" if tb else ""

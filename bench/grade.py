@@ -60,6 +60,8 @@ def main() -> None:
         jobs.append((a.suite, arm, scenario, rep, next(e["files"] for e in events if e["type"] == "shipped"), len(jobs)))
         if arm == "solo":  # its first answer, before any test ran, is the one-shot baseline
             jobs.append((a.suite, "one_shot", scenario, rep, first_draft(events), len(jobs)))
+    if a.suite == "fresh" and len(jobs) != 40 * 3 * 5:
+        sys.exit(f"{len(jobs)} of 600 apps to grade are built. No grade before the last build is in")
     with ProcessPoolExecutor(a.workers) as pool:
         failed = 0
         for f in [pool.submit(grade, j) for j in jobs]:

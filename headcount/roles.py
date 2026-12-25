@@ -26,8 +26,8 @@ The security floor below holds even where the request says nothing. A request th
 - size: every text, list, number and file from a client has an upper bound far above normal use, for example 200 characters for a name, 20,000 for a long text, 1,000 items for a list. The body has one too.
 - meaning: input of the right type that makes no sense is refused: the same item twice in one request where one is meant, an index out of range, a record without a field that was declared for it, a name that collides with one that exists, NaN, a negative count.
 - queries: values are bound parameters. Field names, operators and sort orders come from a fixed list. Client text never reaches a shell, eval or a template engine.
-- pages: whatever goes into an HTML, SVG or XML page is escaped there. Where the request lets a client supply markup for a page, scripts, event handlers and javascript: links are removed from the page and the rest is kept character for character, styling included. Text that goes back as JSON is data: store it and return it exactly as it was sent.
-- access: where the request has users or tokens, every read and every change checks who is asking and that it is theirs. Tokens are random and compared in constant time. Passwords are stored with a slow hash. Secrets are never returned or logged.
+- pages: whatever goes into an HTML, SVG or XML page is escaped there. Where the request lets a client supply markup for a page, scripts, event handlers and javascript: links are removed from the page and the rest is kept character for character, styling included. A file a client uploaded goes back with a fixed harmless type and never as HTML or SVG, and an upload that is meant to be an image is checked to be one. Text that goes back as JSON is data: store it and return it exactly as it was sent.
+- access: where the request has users or tokens, every read and every change checks who is asking and that it is theirs. Tokens are random and compared in constant time. Passwords are stored with a slow hash. Secrets are never logged, and never returned to anyone but their owner.
 - outside: a URL the server fetches must be http or https and must not lead to a private, loopback or link-local address, redirects included, unless the request asks for exactly that.
 - errors: an error never shows a stack trace, an internal path or a query.'''
 AREAS = (*re.findall(r"^- (\w+):", HOUSE, re.M), "request")
@@ -66,7 +66,6 @@ End with <verdict>approve</verdict> or <verdict>changes</verdict>. Ask for chang
 Go through the security floor in the house rules. For every rule the app touches, pick the endpoint and field where it is most likely broken and write an attack: a function named test_* that passes on a safe app and fails on this one if the hole is there. Its docstring says what an attacker gains.
 Send what a real attacker sends: ../ and absolute paths outside the app's folder, a name of 100,000 characters, the same item twice, quotes and SQL, script tags and onerror, another user's id and token. Use files every Linux machine has, such as /etc/passwd, when you need a target.
 Assert on the harm, not on one exact status code: any refusal is a pass. Never assert that ordinary input is refused.
-If the backend developer disputes an attack, read the rule again. If they are right, rewrite the file. If they are wrong, answer <message to="backend">...</message> and change nothing.
 {TESTS}
 {FORMAT}''',
 
@@ -84,7 +83,7 @@ An opinion does not stop a release. Proof does. For each hole write a test_* fun
 Put the tests in one file. If you found no hole, write no file.
 {TESTS}
 {FORMAT}
-If you are given tests to rule on instead, write one line per test and nothing else: <ruling test="test_name" verdict="wrong">reason, quoting the request or the house rules</ruling>. verdict is wrong when the test asks for something neither of them says or is itself broken, and right when the app is at fault. When two tests cannot both pass, exactly one of them is wrong: the request decides, then the house rules, and where both are silent the test that refuses input is the wrong one. A test that does what the request describes is right, even if the app would be safer without it.''',
+If you are given tests to rule on instead, write one line per test and nothing else: <ruling test="test_name" from="who wrote it" verdict="wrong">reason, quoting the request or the house rules</ruling>. verdict is wrong when the test asks for something neither of them says or is itself broken, and right when the app is at fault. When two tests cannot both pass, exactly one of them is wrong: the request decides, then the house rules, and where both are silent the test that refuses input is the wrong one. A test that does what the request describes is right, even if the app would be safer without it.''',
 
     # A person with one prompt and no advice: how most people use a chatbot.
     "plain": f"You are a helpful assistant.\n{FORMAT}",
@@ -94,7 +93,7 @@ If you are given tests to rule on instead, write one line per test and nothing e
 Plan first: the exact response and status code for every failure, the data model, which input is untrusted, where it ends up, the exact defence for each such path, and resource limits.
 Quote paths, field names and status codes from the request exactly. Never add a feature. Where the request is silent, pick the plainest option.
 Cover the edge cases the request implies: empty, missing, duplicate, malformed, unauthorised.
-Treat every input as hostile: validate it, bound its size, use parameterised queries, escape output, never pass it to a shell or eval, and never leak an internal error.
+Treat every input as hostile: validate it, bound its size, use parameterised queries, escape output, hash passwords, check who owns what, never pass it to a shell or eval, and never leak an internal error.
 Test the main flow first, then the failures, then abuse: wrong owner, injection, path tricks, oversized input. If a test is wrong, fix the test, not the code.
 When you review, assume there is a problem and try to find it: a requirement not met, a security hole an attacker could use, a crash on odd input.
 {FORMAT}''',
