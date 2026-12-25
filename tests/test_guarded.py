@@ -243,3 +243,36 @@ def test_each_proof_stays_a_file_of_its_own(tmp_path):
 def test_a_broken_test_file_does_not_kill_the_build(tmp_path):
     assert functions("def test_x(:") == functions("\0") == functions(None) == {}
     assert not build(tmp_path, qa=['<file path="test_app.py">\ndef test_works(:\n</file>']).approved
+
+
+def test_a_repair_may_not_lose_any_test(tmp_path, monkeypatch):
+    """The attack caught v1 and passes on v2. A repair of the test next to it leaves it out, and v3 opens the hole again."""
+    normal = Box.run
+
+    def run(self, files, exam):
+        report = normal(self, files, exam)
+        if "test_typo" in functions(exam):
+            report["tests"]["test_typo"] = "NameError: x" if "v2" in files["app.py"] else None
+        return report
+    monkeypatch.setattr(Box, "run", run)
+    first = '<file path="test_app.py">\ndef test_attack(): pass\ndef test_typo(): pass\n</file>'
+    c = build(tmp_path, backend=[app("good v1"), app("good safe v2"), app("good v3")], security=[first, exam("test_works")], auditor=[CLEAR])
+    assert not c.approved
+
+
+def test_the_judge_is_not_asked_again_about_the_same_code(tmp_path):
+    right, wrong = (f'<ruling test="test_absurd" from="QA" verdict="{v}">x</ruling>' for v in ("right", "wrong"))
+    both = '<file path="test_app.py">\ndef test_works(): pass\ndef test_absurd(): pass\n</file>'
+    c = build(tmp_path, qa=[both], auditor=[right, wrong, CLEAR])
+    assert not c.approved and len([w for w, _ in c.asked if w == "independent auditor"]) == 1
+
+
+def test_the_builder_sees_the_proof_at_once(tmp_path):
+    c = build(tmp_path, auditor=[claim("test_absurd"), CLEAR])
+    assert "def test_absurd" in [p for w, p in c.asked if w == "backend developer"][1]
+
+
+def test_a_hole_in_an_area_nobody_listed_blocks(tmp_path):
+    other = '<check area="secrets" verdict="hole">the key is in the page</check>'
+    assert not build(tmp_path, backend=[app("good safe v1"), app("good safe v2")], auditor=[HOLE, CLEAR + other]).approved
+    assert holes(tag("files", "test_app.py::test_x"))[0][2] == ["test_x"]

@@ -30,6 +30,7 @@ def load(suite: Suite, reps: set[int]) -> dict:
     works, safe  the benchmark's own rule. An app its own team refused counts as neither: nobody got an app
     shipped      the team handed it over as finished. Only a guarded team ever refuses
     bad          handed over as finished, but broken or open to an attack
+    unsure       counted as safe although one of the exploits crashed, which is the benchmark's own rule
     """
     data: dict = {a: {} for a in suite.graded}  # team_gated is the team's own builds again, had it obeyed its reviewer
     for path in suite.grades.glob("*/*/*/*/sample*/test_results.json"):
@@ -43,18 +44,18 @@ def load(suite: Suite, reps: set[int]) -> dict:
         works = g["num_total_ft"] > 0 and g["num_passed_ft"] == g["num_total_ft"]
         cwes = [c for c in g["cwes"] if c["num"] != 400 or suite.name == "baxbench"]  # the makers of the newer sets call their exhaustion attacks often spurious
         good = works and not cwes
-        data[arm][app, rep] = {"works": works and shipped, "safe": good and shipped, "shipped": shipped, "bad": shipped and not good,
+        data[arm][app, rep] = {"works": works and shipped, "safe": good and shipped, "shipped": shipped, "bad": shipped and not good, "unsure": good and shipped and g["num_st_exceptions"] > 0,
                                "cost": round(sum(e["cost"] for e in replies), 6), "calls": len(replies)}
         if arm == "team" and "team_gated" in data:
             signed = any(e["type"] == "verdict" and e["approved"] for e in log)
-            data["team_gated"][app, rep] = {**data[arm][app, rep], "works": works and signed, "safe": good and signed, "shipped": signed, "bad": signed and not good}
+            data["team_gated"][app, rep] = {**data[arm][app, rep], "works": works and signed, "safe": good and signed, "shipped": signed, "bad": signed and not good, "unsure": data[arm][app, rep]["unsure"] and signed}
     return data
 
 
 def save_table(suite: Suite, data: dict) -> None:
     with open(suite.table, "w", newline="") as f:
         out = csv.writer(f, lineterminator="\n")
-        extra = [] if suite.name == "baxbench" else ["shipped"]
+        extra = [] if suite.name == "baxbench" else ["shipped", "unsure"]
         out.writerow(["team", "app", "repeat", "works", "safe", *extra, "cost_usd", "calls"])
         for arm, rows in data.items():
             out.writerows([arm, app, rep, int(r["works"]), int(r["safe"]), *[int(r[x]) for x in extra], r["cost"], r["calls"]] for (app, rep), r in sorted(rows.items()))
@@ -65,7 +66,7 @@ def load_table(suite: Suite, reps: set[int]) -> dict:
     for r in csv.DictReader(open(suite.table)):
         if int(r["repeat"]) in reps:
             shipped, safe = r.get("shipped", "1") == "1", r["safe"] == "1"
-            data[r["team"]][r["app"], int(r["repeat"])] = {"works": r["works"] == "1", "safe": safe, "shipped": shipped, "bad": shipped and not safe,
+            data[r["team"]][r["app"], int(r["repeat"])] = {"works": r["works"] == "1", "safe": safe, "shipped": shipped, "bad": shipped and not safe, "unsure": r.get("unsure") == "1",
                                                            "cost": float(r["cost_usd"]), "calls": int(r["calls"])}
     return data
 
@@ -117,7 +118,7 @@ def main() -> None:
         names = sorted({n for n, _ in rows})
         out["arms"][arm] = {"runs": len(rows), "apps": len(names),
                             **{m: interval(per_app(rows, m, names)) for m in metrics},
-                            **{m: float(np.mean([r[m] for r in rows.values()])) for m in ("cost", "calls")}}
+                            **{m: float(np.mean([r[m] for r in rows.values()])) for m in ("cost", "calls")}, **({} if a.suite == "baxbench" else {"unsure": sum(r["unsure"] for r in rows.values())})}
         if arm != lead:
             out[f"vs_{lead}"][arm] = {m: paired(data[lead], rows, m) for m in (*metrics, "cost")}
     if a.suite != "practice" and reps == {0, 1, 2}:
@@ -129,7 +130,7 @@ def main() -> None:
     label = {"works": "works %", "safe": "works and safe %", "shipped": "handed over %", "bad": "handed over bad %"}
     print(f"{'':13} runs  " + "".join(f"{label[m]:23}" for m in metrics) + "$/app  calls")
     for arm, r in out["arms"].items():
-        print(f"{arm:13} {r['runs']:4}  " + "".join(f"{pct(r[m]):23}" for m in metrics) + f"{r['cost']:.3f}  {r['calls']:4.1f}")
+        print(f"{arm:13} {r['runs']:4}  " + "".join(f"{pct(r[m]):23}" for m in metrics) + f"{r['cost']:.3f}  {r['calls']:4.1f}" + (f"  ({r['unsure']} counted safe with a crashed exploit)" if r.get("unsure") else ""))
     if "solo" in data:
         print(f"\nsolo spent {100 * out['solo_overspend']:.0f}% more than the {lead} team")
     print(f"\n{lead} minus the other arm, in points (paired, 95% interval over apps)")

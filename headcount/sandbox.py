@@ -107,13 +107,15 @@ if up and os.path.exists("/tmp/src/test_app.py"):
     report["tests"].update({name: "not run: only the first 25 tests of a file run" for name, _ in tests[25:]})
     for name, fn in tests[:25]:
         try:
+            client.last = None
             assert start(), "the app did not start again for this test"  # a fresh server and an empty database each time
             signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("test took over 15s")))
             signal.alarm(15); assert fn() is None, "a test must be a plain function that returns nothing"; report["tests"][name] = None
         except BaseException as e:
             tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("test_app.py")]
             where = f" at: {tb[-1].line}" if tb else ""
-            report["tests"][name] = f"{type(e).__name__}: {e}{where}"[:400]
+            said = f" | the app's last answer: {client.last.status} {client.last.text[:200]!r}" if client.last else ""
+            report["tests"][name] = f"{type(e).__name__}: {e}{where}"[:400] + said
         finally: signal.alarm(0)
         if report["tests"][name] and "Traceback" in (tail := output()): report["app_output"] = tail
 report_to.write(f"\n@@{KEY}@@" + json.dumps(report)); report_to.flush()
@@ -131,6 +133,8 @@ class Response:
     @property
     def text(self): return self.body.decode("utf-8", "replace")
     def json(self): return _json.loads(self.body)
+
+last = None  # the newest answer, so a failed test can say what the app really said
 
 def call(method, path, json=None, data=None, headers=None, files=None):
     headers = dict(headers or {})
@@ -151,7 +155,9 @@ def call(method, path, json=None, data=None, headers=None, files=None):
         body += f"--{b}--\r\n".encode(); headers["Content-Type"] = f"multipart/form-data; boundary={b}"
     c = http.client.HTTPConnection("127.0.0.1", 5000, timeout=10)
     c.request(method, quote(path, safe="/?&=%:+,;@~.-_!$'()*[]"), body, headers)
-    return Response(c.getresponse())
+    global last
+    last = Response(c.getresponse())
+    return last
 '''
 
 

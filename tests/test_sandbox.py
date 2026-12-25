@@ -51,7 +51,8 @@ def test_this_one_fails(): assert call("GET", "/count").text == "7"
 def test_hostile_app_is_contained_and_failures_are_reported():
     r = Sandbox("headcount-box").run({"app.py": APP}, TESTS)
     assert r["boots"]
-    assert "AssertionError" in r["tests"].pop("test_this_one_fails")
+    failed = r["tests"].pop("test_this_one_fails")
+    assert "AssertionError" in failed and "last answer: 200 '1'" in failed
     assert len(r["tests"]) == 6 and not any(r["tests"].values()), r
 
 
