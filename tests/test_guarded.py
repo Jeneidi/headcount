@@ -106,4 +106,35 @@ def test_half_a_guard_is_refused(tmp_path):
 
 
 def test_every_area_has_a_rule_and_a_missing_one_blocks():
-    assert len(AREAS) == 9 and holes("").count("no verdict") == 9 and holes(CLEAR) == ""
+    assert len(AREAS) == 9 and holes("")[1].count("no verdict") == 9 and holes(CLEAR) == ({}, "")
+
+
+def claim(name):
+    return HOLE.replace('verdict="hole"', f'verdict="hole" test="{name}"') + exam(name)
+
+
+def test_an_opinion_does_not_block_but_a_proof_does(tmp_path):
+    c = build(tmp_path / "a", auditor=[claim("test_works")])  # the test passes, so there is no hole
+    assert c.approved and c.log.of("claims")[0]["thrown_out"] == ["test_works"]
+    c = build(tmp_path / "b", auditor=[claim("test_absurd"), CLEAR])  # it fails, and keeps being run on every fix
+    assert not c.approved and c.log.of("claims")[0]["proven"] == ["test_absurd"]
+    c = build(tmp_path / "c", auditor=[HOLE.replace('verdict="hole"', 'verdict="hole" test="test_x"')])  # names a proof and shows none
+    assert not c.approved
+
+
+def test_a_proven_hole_must_stay_closed(tmp_path):
+    lazy = [exam("test_works")]  # the security engineer misses it
+    c = build(tmp_path, backend=[app("good v1"), app("good v2"), GOOD], security=lazy, auditor=[claim("test_attack"), CLEAR])
+    assert c.approved and c.files == {"app.py": "good safe\n"}
+
+
+def test_qa_never_hears_about_the_security_floor(tmp_path):
+    c = build(tmp_path, backend=[app("safe"), app("safe") + '<message to="qa">no</message>', GOOD])
+    told = [p for w, p in c.asked if w == "QA engineer"]
+    assert len(told) == 2 and not any("security floor" in p for p in told) and all("security floor" in p for w, p in c.asked if w == "backend developer")
+
+
+def test_the_second_audit_sees_what_changed(tmp_path):
+    c = build(tmp_path, backend=[app("good safe v1"), app("good safe v2")], auditor=[HOLE, CLEAR])
+    last = [p for w, p in c.asked if w == "independent auditor"][-1]
+    assert "-good safe v1" in last and "+good safe v2" in last and "/etc/passwd" in last

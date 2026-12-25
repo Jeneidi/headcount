@@ -6,6 +6,7 @@ only after the sandbox has run the tests and the reviewer has signed off.
 from __future__ import annotations
 
 import ast
+import difflib
 import hashlib
 import json
 import re
@@ -17,7 +18,7 @@ from pathlib import PurePosixPath
 
 from .llm import Model
 from .log import EventLog
-from .roles import AREAS, HOUSE, ROLES, TESTS
+from .roles import AREAS, HOUSE, PLAIN, ROLES, TESTS
 from .sandbox import Sandbox, safe
 
 FULL_TEAM = ("pm", "architect", "backend", "qa", "reviewer")
@@ -73,13 +74,28 @@ def bodies(tests: str, names: list[str]) -> str:
     return "\n\n".join(ast.unparse(n) for n in ast.parse(tests).body if getattr(n, "name", "") in names)
 
 
-def holes(audit: str) -> str:
-    """Why the auditor has not signed, or "" if every area was checked and none has a hole. Silence is not a signature."""
-    seen: dict[str, list[tuple[str, str]]] = {}
-    for area, verdict, text in re.findall(r'<check area="(\w+)" verdict="(\w+)">(.*?)</check>', audit, re.S):
-        seen.setdefault(area, []).append((verdict, text.strip()))
-    found = [f"{area}: {text}" for area, checks in seen.items() for verdict, text in checks if verdict not in ("ok", "none")]
-    return "\n\n".join(found + [f"{a}: the auditor gave no verdict" for a in AREAS if a not in seen])
+def holes(audit: str) -> tuple[dict[str, str], str]:
+    """What the auditor says is wrong: {test that proves it: finding}, and the findings that have no test.
+    An area without a verdict is a finding too. Silence is not a signature."""
+    claims, bare, seen = {}, [], set()
+    for head, text in re.findall(r"<check ([^>]*)>(.*?)</check>", audit, re.S):
+        tag = dict(re.findall(r'(\w+)="([^"]*)"', head))
+        area, verdict = tag.get("area", ""), tag.get("verdict", "")
+        if area in AREAS and verdict:
+            seen.add(area)
+            finding = f"{area}: {text.strip()}"
+            if verdict in ("ok", "none"):
+                continue
+            if name := tag.get("test"):
+                claims[name] = f"{claims[name]}\n{finding}" if name in claims else finding
+            else:
+                bare.append(finding)
+    return claims, "\n\n".join(bare + [f"{a}: the auditor gave no verdict" for a in AREAS if a not in seen])
+
+
+def changes(old: dict[str, str], new: dict[str, str]) -> str:
+    return "\n".join(line for p in sorted(old.keys() | new.keys())
+                     for line in difflib.unified_diff(old.get(p, "").splitlines(), new.get(p, "").splitlines(), p, p, lineterm=""))
 
 
 @dataclass
@@ -259,28 +275,37 @@ class Company:
         self.log.note("out_of_rounds")
 
     def _guarded(self, request: str) -> None:
-        """Nobody here can wave a problem through. QA tests what was asked, the security engineer attacks the real
-        code, and the auditor sees only the request, the rules and the code, never the team's reasons.
-        The app is approved when every test passes, every attack fails and the auditor clears every area."""
+        """Nobody here can wave a problem through, and nobody can block with an opinion. QA tests what was asked and
+        never hears about the security floor, so it speaks for the ordinary user. The security engineer attacks the
+        real code. The auditor sees only the request, the rules and the code, never the team's reasons, and has to
+        prove a hole with a test that fails. The app is approved when every test passes and every area is cleared."""
+        plain = f"# Request\n{request}\n\n# House rules\n{PLAIN}"
         brief = f"# Request\n{request}\n\n# House rules\n{HOUSE}"
         code = {r: f"\n\n# The app as it is today\n{show(self._sees(r, self.base))}" if self.base else "" for r in self._builders()}
         self.move("building")
         makers = [*self._builders(), "qa"]
         with ThreadPoolExecutor(len(makers)) as pool:
-            texts = dict(zip(makers, pool.map(lambda r: self.ask(r, f"{brief}{code.get(r, '')}\n\nDo your part now."), makers)))
+            texts = dict(zip(makers, pool.map(lambda r: self.ask(r, f"{plain if r == 'qa' else brief}{code.get(r, '')}\n\nDo your part now."), makers)))
         files = dict(self.base)
         for role in self._builders():
             self._commit(role, texts[role], files)
-        exams: dict[str, str | None] = {"qa": parse_files(texts["qa"]).get("test_app.py"), "security": None}
+        exams: dict[str, str | None] = {"qa": parse_files(texts["qa"]).get("test_app.py"), "security": None, "auditor": None}
+        briefs = {"qa": plain, "security": brief, "auditor": brief}
+        audited: tuple[dict[str, str], str] | None = None  # the code the auditor last saw, and what it found
         failed_before: set[str] = set()
 
         for turn in range(self.rounds + 1):
             self.move("testing")
             self.best = (0, dict(files), None)  # a draft. Only an approval makes it a release
-            trouble = {who: self._sit(who, exams, files, brief) for who in exams if who == "qa" or exams[who]}
+            trouble = {who: self._sit(who, exams, files, briefs[who]) for who in exams if who == "qa" or exams[who]}
             if not any(trouble.values()):
                 self.move("audit")
-                ask = {"auditor": f"{brief}\n\n# Code\n{show(files)}\n\nAudit it."}
+                look = "Audit it."
+                if audited:  # a second look checks the fixes. Without this, every round finds a smaller complaint
+                    look = (f"You have audited this app before and found this:\n{audited[1]}\n\n# What changed since\n{changes(audited[0], files)}\n\n"
+                            "Is each of those closed, and did the change open anything new? Every area still needs its block. "
+                            "Code that did not change was cleared last time: object to it only if an attacker gets at something that is not theirs.")
+                ask = {"auditor": f"{brief}\n\n# Code\n{show(files)}\n\n{look}"}
                 if not exams["security"]:
                     ask["security"] = f"{brief}\n\n# Code\n{show(files)}\n\nWrite your attacks."
                 with ThreadPoolExecutor(2) as pool:
@@ -288,7 +313,10 @@ class Company:
                 if "security" in said:
                     exams["security"] = parse_files(said["security"]).get("test_app.py")
                     trouble["security"] = self._sit("security", exams, files, brief)
-                trouble["auditor"] = holes(said["auditor"])
+                claims, bare = holes(said["auditor"])
+                proof = self._prove(claims, parse_files(said["auditor"]).get("test_app.py"), files, exams)
+                trouble["auditor"] = "\n\n".join(x for x in (proof, bare) if x)
+                audited = dict(files), trouble["auditor"] or "Nothing."
                 self.log.note("verdict", approved=not trouble["auditor"], text=said["auditor"])
             trouble = {who: text for who, text in trouble.items() if text}
             if not trouble:
@@ -297,29 +325,42 @@ class Company:
                 return
             if turn == self.rounds:
                 break
-            failing = {(who, n) for who in trouble if who in exams for n in re.findall(r"^(test_\w+): ", trouble[who], re.M)}
+            failing = {(who, n) for who in trouble if who in exams for n in re.findall(r"^(test\w+): ", trouble[who], re.M) if f"def {n}(" in (exams[who] or "")}
             if stuck := failing & failed_before:  # two sides cannot agree, so someone who is on neither rules
                 if self._rule(stuck, exams, trouble, files, brief):
                     failed_before = set()
                     continue
             failed_before = failing
             self.move("fixing")
-            findings = "\n\n".join(f"# From {who}\n{text}" + (f"\n\n# The tests from {who}\n{exams[who]}" if who in exams else "") for who, text in trouble.items())
+            findings = "\n\n".join(f"# From {who}\n{text}" + (f"\n\n# The tests from {who}\n{exams[who]}" if exams[who] else "") for who, text in trouble.items())
             for who, text in trouble.items():
                 self.say(who, "builders", text)
             for role in self._builders():
                 text = self.ask(role, f"{brief}\n\n# Code now\n{show(self._sees(role, files))}\n\n{findings}\n\nFix what is yours, and keep everything that works working. "
                                       "If nothing is yours, say so. To dispute a test, write <message to=\"qa\"> or <message to=\"security\">.")
                 self._commit(role, text, files)
-                for who in exams:
+                for who in ("qa", "security"):  # nobody argues with the auditor
                     dispute = parse_messages(text, who)
                     if dispute and who in trouble:
                         self.say(role, who, dispute)
                         results = trouble[who].split("\nServer log:")[0]  # a traceback would show QA the code
-                        answer = self.ask(who, f"{brief}\n\n# Your tests\n{exams[who]}\n\n# Results\n{results}\n\n# From {role}\n{dispute}")
+                        answer = self.ask(who, f"{briefs[who]}\n\n# Your tests\n{exams[who]}\n\n# Results\n{results}\n\n# From {role}\n{dispute}")
                         self.say(who, role, parse_messages(answer, role))
                         exams[who] = parse_files(answer).get("test_app.py", exams[who])
         self.log.note("out_of_rounds")
+
+    def _prove(self, claims: dict[str, str], tests: str | None, files: dict[str, str], exams: dict) -> str:
+        """Run the auditor's proofs. A test that fails stands, and stays for every later version. The rest is opinion."""
+        if not claims:
+            return ""
+        report = self.check(files, tests) if tests else {"boots": True, "tests": {}}
+        if not tests or report.get("test_file_error"):  # it claims a hole and shows nothing that runs: not a signature either
+            return "\n\n".join(claims.values())
+        stands = {n: f"{claims[n]}\n{n}: {err}" for n, err in report["tests"].items() if err and n in claims}
+        self.log.note("claims", proven=sorted(stands), thrown_out=sorted(claims.keys() - stands.keys()))
+        if stands:
+            exams["auditor"] = (exams["auditor"] or "") + "\n" + without(tests, set(report["tests"]) - stands.keys()) + "\n"  # earlier proofs stay
+        return "\n\n".join(stands.values())
 
     def _sit(self, who: str, exams: dict, files: dict[str, str], brief: str) -> str:
         """Run one tester's file. A file that tests nothing gets one repair, then blocks the release."""

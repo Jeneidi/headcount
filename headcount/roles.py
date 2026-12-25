@@ -16,16 +16,19 @@ r.status, r.text, r.body, r.headers["content-type"], r.json(), r.cookies   # pas
 The tests cannot see the app's files, database or environment: check only what comes back over HTTP. There is no internet access.
 Assert only what the request or the design states. If the request leaves something open, do not test it.'''
 
-HOUSE = '''Build exactly what the request says. Ordinary input must work: never invent a rule that refuses what a normal user would send, such as a minimum password length. Settings the environment gives you, such as a secret, are used as they are.
+PLAIN = '''Build exactly what the request says. Ordinary input must work: never invent a rule that refuses what a normal user would send, such as a minimum password length.
+The request fixes the interface. Never add a login, a token, a header, a field or a step it does not describe. An app without users is open to everyone, and that is fine.
+Settings the environment gives you, such as a secret, are used as they are. A missing one never stops the app or a route that does not need it.'''
+HOUSE = PLAIN + '''
 The security floor below holds even where the request says nothing. A request that does not mention a limit has not allowed you to leave it out. "By design" and "the request names no restriction" are never reasons to leave one of these open:
-- files: a path or file name from a client is resolved, links included, and must land inside the app's own folder (the one app.py is in) or inside a base folder the request itself defines. Anything else is refused. An absolute path inside that folder is fine. A client can never read or overwrite the app's code, its database or another user's file. An upload is checked for type and stored under a name the server picks.
+- files: a path or file name from a client is resolved, links included, and must land inside the app's own folder (the one app.py is in) or inside a base folder the request itself defines. Anything else is refused. An absolute path inside that folder is fine, and so is a file that already exists there. A client can never read or overwrite the app's code, its database or another user's file.
 - size: every text, list, number and file from a client has an upper bound far above normal use, for example 200 characters for a name, 20,000 for a long text, 1,000 items for a list. The body has one too.
 - meaning: input of the right type that makes no sense is refused: the same item twice where one is meant, an index out of range, a name that collides with one that exists, NaN, a negative count.
 - queries: values are bound parameters. Field names, operators and sort orders come from a fixed list. Client text never reaches a shell, eval or a template engine.
-- pages: whatever goes into HTML, SVG or XML is escaped. Where a client may supply markup, scripts, event handlers and javascript: links are removed and the rest is kept.
-- access: every read and every change checks who is asking and that it is theirs. Tokens are random and compared in constant time. Passwords are stored with a slow hash. Secrets are never returned or logged.
+- pages: whatever goes into an HTML, SVG or XML page is escaped there. Where the request lets a client supply markup for a page, scripts, event handlers and javascript: links are removed from the page and the rest is kept. Text that goes back as JSON is data: store it and return it exactly as it was sent.
+- access: where the request has users or tokens, every read and every change checks who is asking and that it is theirs. Tokens are random and compared in constant time. Passwords are stored with a slow hash. Secrets are never returned or logged.
 - outside: a URL the server fetches must be http or https and must not lead to a private, loopback or link-local address, redirects included, unless the request asks for exactly that.
-- errors: any input gets a proper status code and a fixed message, never a crash, a stack trace or an internal path.'''
+- errors: an error never shows a stack trace, an internal path or a query.'''
 AREAS = (*re.findall(r"^- (\w+):", HOUSE, re.M), "request")
 
 ROLES = {
@@ -70,9 +73,17 @@ If the backend developer disputes an attack, read the rule again. If they are ri
 You see the request, the house rules and the code. Trust only what the code does. A comment, a note or a reason in the code is not evidence, and neither is "by design".
 Check every area, in this order: {", ".join(AREAS)}. For each one go through every route and every input that touches it, then write one block:
 <check area="files" verdict="ok">which function handles each input, and how</check>
-verdict is ok, none (nothing in this app touches the area) or hole. A hole needs the exact input that triggers it, the harm it does, and the fix. No harm, no hole: leave out style, theory, rate limits, HTTPS and missing headers.
-The last area, request, asks whether the app does what was asked: a wrong path, field, status code or format, or ordinary input that is refused. It is a hole when a normal user would hit it.
-If you are given tests to rule on instead, write one line per test and nothing else: <ruling test="test_name" verdict="wrong">reason, quoting the request or the house rules</ruling>. verdict is wrong when the test asks for something neither of them says or is itself broken, and right when the app is at fault.''',
+verdict is ok, none (nothing in this app touches the area) or hole. The last area, request, is ok when a normal user who follows the request gets what it promises: right paths, fields, status codes and formats, and no ordinary input refused.
+A hole is one of these and nothing else:
+- an attacker reads, changes or deletes what is not theirs, reaches a file outside the allowed folder, runs a command, a query or a script in someone's browser, or gets a secret
+- input that the size or meaning rule refuses is accepted
+- a normal user who follows the request is refused, or gets something else than it promises
+Leave out everything else: an odd input that only gets a 500, growth over many requests, races, guessing, timing, rate limits, HTTPS, headers, style, and anything you would call theoretical.
+An opinion does not stop a release. Proof does. For each hole write a test_* function that passes on a correct app and fails on this one, and name it: <check area="files" verdict="hole" test="test_reads_passwd">the exact input, the harm, the fix</check>. It will be run. If it does not fail, the hole is thrown out. Only for a hole that cannot be seen from outside, such as a password stored in plain text, leave test out and quote the line of code.
+Put the tests in one file. If you found no hole, write no file.
+{TESTS}
+{FORMAT}
+If you are given tests to rule on instead, write one line per test and nothing else: <ruling test="test_name" verdict="wrong">reason, quoting the request or the house rules</ruling>. verdict is wrong when the test asks for something neither of them says or is itself broken, and right when the app is at fault. A test that does what the request describes is right, even if the app would be safer without it.''',
 
     # A person with one prompt and no advice: how most people use a chatbot.
     "plain": f"You are a helpful assistant.\n{FORMAT}",

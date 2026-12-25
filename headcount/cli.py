@@ -30,6 +30,8 @@ def line(e: dict) -> str | None:
         return f"sandbox    {sum(not v for v in tests.values())}/{len(tests)} tests pass" if e["report"]["boots"] else "sandbox    app does not start"
     if kind == "verdict":
         return f"verdict    {'approved' if e['approved'] else 'changes needed'}"
+    if kind == "claims":
+        return f"sandbox    {len(e['proven'])} of the auditor's {len(e['proven']) + len(e['thrown_out'])} claims proven"
     if kind == "ticket_status":
         return f"---------- {e['status']} (${e['spent']:.4f} spent)"
     if kind == "deploy":
