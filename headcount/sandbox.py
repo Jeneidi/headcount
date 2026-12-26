@@ -126,9 +126,14 @@ CLIENT = r'''
 import json as _json, uuid, http.client
 from urllib.parse import quote, urlencode
 
+class Headers(dict):  # names in any case, as in HTTP
+    def __getitem__(self, k): return super().__getitem__(k.lower())
+    def __contains__(self, k): return super().__contains__(k.lower())
+    def get(self, k, d=None): return super().get(k.lower(), d)
+
 class Response:
     def __init__(self, r):
-        self.status, self.body, self.headers = r.status, r.read(), {k.lower(): v for k, v in r.getheaders()}
+        self.status, self.body, self.headers = r.status, r.read(), Headers({k.lower(): v for k, v in r.getheaders()})
         self.cookies = "; ".join(v.split(";")[0] for k, v in r.getheaders() if k.lower() == "set-cookie")
     @property
     def text(self): return self.body.decode("utf-8", "replace")

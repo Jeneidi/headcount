@@ -32,7 +32,7 @@ dialog header .btn { border-width: 0 0 0 2px; }
 dialog pre { padding: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 0.9rem; line-height: 1.55; }
 
 /* Payroll */
-#payroll { background: var(--field); }
+#payroll, #results { background: var(--field); }
 .pay { margin-top: clamp(2rem, 4vw, 3rem); }
 .pay-row { display: grid; grid-template-columns: 14rem minmax(0, 1fr) 16rem; align-items: center; gap: 1.5rem; padding-block: 1.1rem; border-top: var(--rule); }
 .pay-row > div > b:not(.stamp) { display: block; font-size: 1.75rem; font-stretch: 68%; font-weight: 800; line-height: 0.95; text-transform: uppercase; }
@@ -52,6 +52,7 @@ dialog pre { padding: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; fo
 .bars small { display: block; font-weight: 500; font-size: 0.9375rem; }
 .bars span { height: 44px; background: var(--page); }
 .bars span i { display: block; height: 100%; width: var(--w); background: var(--ink); }
+#results .bars:first-of-type li:nth-child(even) { border-top: 0; padding-top: 0; }
 .bars strong { font-size: 4rem; font-stretch: 68%; font-weight: 800; line-height: 0.85; text-align: end; }
 
 .shot { width: min(100%, 21rem); border: var(--rule); }
@@ -75,6 +76,6 @@ dialog pre { padding: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; fo
   .stages li { font-size: 1.0625rem; padding-inline: 0.1rem; }
   .bar { grid-template-columns: auto 1fr; padding-right: 1rem; } .bar output { grid-column: 1 / -1; order: -1; padding: 0.6rem 0 0 1rem; text-align: start; }
 }
-#payroll :is(.bars, .pay) + .prose { margin-top: 1.75rem; }
-#payroll .prose + .h3 { margin-top: clamp(3rem, 5vw, 4.5rem); }
+.band :is(.bars, .pay) + .prose { margin-top: 1.75rem; }
+.band .prose + .h3 { margin-top: clamp(3rem, 5vw, 4.5rem); }
 @media (max-width: 379px) { .desks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

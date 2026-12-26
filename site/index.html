@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Headcount | A software team of AI agents, and what each one is worth</title>
-  <meta name="description" content="An AI system with six agents, from product manager to code reviewer, that all talk to each other, build an app and deploy it. Then an audit of which ones earn their pay.">
+  <meta name="description" content="An AI system with six agents, from product manager to code reviewer, that build an app and deploy it. Then four tests of when a team of agents is worth it, and when one agent is enough.">
   <meta name="theme-color" content="#F0926B">
   <meta name="color-scheme" content="light">
   <link rel="canonical" href="https://headcount.mjeneidi.com/">
   <meta property="og:title" content="Headcount: a software team of AI agents, and what each one is worth">
-  <meta property="og:description" content="An AI system with six agents, from product manager to code reviewer, that all talk to each other, build an app and deploy it. Then an audit of which ones earn their pay.">
+  <meta property="og:description" content="An AI system with six agents, from product manager to code reviewer, that build an app and deploy it. Then four tests of when a team of agents is worth it, and when one agent is enough.">
   <meta property="og:image" content="https://headcount.mjeneidi.com/social-preview.png">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
@@ -23,18 +23,18 @@
   <header class="site-header">
     <div class="wrap header-row">
       <a class="brand" href="#top"><svg class="glyph" viewBox="0 0 64 64" aria-hidden="true"><circle cx="17" cy="11" r="6.5" fill="currentColor"/><circle cx="47" cy="11" r="6.5" fill="currentColor"/><g fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 56V28C17 36 23 40 32 40" stroke="currentColor"/><path d="M47 56V28C47 36 41 40 32 40" stroke="currentColor"/></g></svg><span>Headcount</span></a>
-      <nav class="desk-nav" aria-label="Sections"><ul class="nav-links"><li><a href="#watch">Watch them</a></li><li><a href="#payroll">Payroll</a></li><li><a href="#app">The app</a></li><li><a href="#how">How it works</a></li><li><a href="#technical">Technical details</a></li></ul></nav>
+      <nav class="desk-nav" aria-label="Sections"><ul class="nav-links"><li><a href="#results">Results</a></li><li><a href="#watch">Watch them</a></li><li><a href="#payroll">Payroll</a></li><li><a href="#app">The app</a></li><li><a href="#how">How it works</a></li><li><a href="#technical">Technical details</a></li></ul></nav>
       <div class="header-actions"><a class="text-link" href="https://github.com/Jeneidi/headcount" target="_blank" rel="noopener">GitHub</a></div>
     </div>
-    <nav class="mobile-nav" aria-label="Sections"><ul class="mobile-nav-links"><li><a href="#watch">Watch</a></li><li><a href="#payroll">Payroll</a></li><li><a href="#app">The app</a></li><li><a href="#how">How it works</a></li><li><a href="#technical">Details</a></li></ul></nav>
+    <nav class="mobile-nav" aria-label="Sections"><ul class="mobile-nav-links"><li><a href="#results">Results</a></li><li><a href="#watch">Watch</a></li><li><a href="#payroll">Payroll</a></li><li><a href="#app">The app</a></li><li><a href="#how">How it works</a></li><li><a href="#technical">Details</a></li></ul></nav>
   </header>
 
   <main id="main" tabindex="-1">
     <section class="hero wrap" id="top" aria-labelledby="title">
       <div class="hero-text">
       <h1 id="title" class="display">Six AI agents. Who earns their pay?</h1>
-      <p class="lead hero-sub">An AI system with six agents: a product manager, a software architect, a backend developer, a frontend agent, a QA tester and a code reviewer. They all talk to each other, build a real app and deploy it. Then I removed four of them, one at a time, to see who mattered.</p>
-      <div class="hero-actions"><a class="btn btn-primary" href="#watch">Watch them work</a><a class="btn btn-ghost" href="#payroll">See the payroll</a></div>
+      <p class="lead hero-sub">An AI system with six agents: a product manager, a software architect, a backend developer, a frontend agent, a QA tester and a code reviewer. They all talk to each other, build a real app and deploy it. Then I measured when a team is worth paying for, and when one agent is enough.</p>
+      <div class="hero-actions"><a class="btn btn-primary" href="#results">See the results</a><a class="btn btn-ghost" href="#watch">Watch them work</a></div>
       </div>
 <svg class="hero-scene scene" viewBox="46 44 820 596" aria-hidden="true">
 <polygon class="solid" points="436,92 462,70 462,640 436,640"/><polygon class="paper" points="436,92 462,70 860,70 860,92"/>
@@ -122,6 +122,21 @@
 </svg>
     </section>
 
+    <section class="section band center" id="results" aria-labelledby="results-title">
+      <div class="wrap">
+        <h2 id="results-title" class="h2">When it finishes, the team finds twice as many bugs</h2>
+        <p class="prose">I gave both sides 120 small apps and one job: find every place where an app does not do what the customer asked. One side was a team of AI agents with my full setup of rules, tools and memory. The other was one plain agent with none of that and no helpers. Same AI model. The plain agent got to run again and again until it had spent as much as the team.</p>
+        <ul class="bars"><li class="lead-bar"><div>The team<small>Round 1</small></div><span><i style="--w:100.0%"></i></span><strong>54</strong></li><li class=""><div>One agent, same money<small>Round 1</small></div><span><i style="--w:37.0%"></i></span><strong>20</strong></li><li class="lead-bar"><div>The team<small>Round 2, stopped halfway by my time limit</small></div><span><i style="--w:0.0%"></i></span><strong>0</strong></li><li class=""><div>One agent, same money<small>Round 2</small></div><span><i style="--w:33.3%"></i></span><strong>18</strong></li><li class="lead-bar"><div>The team<small>Round 3, added later</small></div><span><i style="--w:75.9%"></i></span><strong>41</strong></li><li class=""><div>One agent, same money<small>Round 3, added later</small></div><span><i style="--w:33.3%"></i></span><strong>18</strong></li></ul>
+        <p class="prose">Every bug here is real. Each one is proven by a failing test, and judges confirmed it without knowing who found it. I also hid 24 bugs myself, and those are not counted.</p>
+        <h3 class="h3">Why this is a strong sign and not proof</h3>
+        <p class="prose">In round 2, a time limit in my own program stopped the team's helpers halfway, after $34 of work. My rules said a run that breaks counts as it is, so it scored zero. With that zero, the two rounds I had planned do not prove the team is better. I then removed the limit and added round 3. The team won both rounds it finished, but it has to be tested again on new apps before I call it proven.</p>
+        <h3 class="h3">On small apps, one agent is enough</h3>
+        <p class="prose">Then the opposite job: build one small app at a time. I tried it on 40 new apps, three times each, with a new team that has a security engineer and an independent auditor. This is how many worked and survived the attacks.</p>
+        <ul class="bars"><li class="lead-bar"><div>One agent, same money<small>5.2 cents per app</small></div><span><i style="--w:91.7%"></i></span><strong>92%</strong></li><li class=""><div>One agent, first try<small>1.2 cents per app</small></div><span><i style="--w:89.2%"></i></span><strong>89%</strong></li><li class=""><div>The new team<small>4.8 cents per app</small></div><span><i style="--w:81.7%"></i></span><strong>82%</strong></li><li class=""><div>The first team<small>5.1 cents per app</small></div><span><i style="--w:80.8%"></i></span><strong>81%</strong></li><li class=""><div>The same AI, no rules<small>0.8 cents per app</small></div><span><i style="--w:77.5%"></i></span><strong>78%</strong></li></ul>
+        <p class="prose">One agent won, and this one is proven. The new team did hand over half as many bad apps as the first team, 11 against 23 out of 120. But it also refused 11 apps, and almost all of those were fine. The other lesson is that good rules matter: the same AI without them did worst.</p>
+      </div>
+    </section>
+
     <section class="section wrap" id="watch" aria-labelledby="watch-title">
       <h2 id="watch-title" class="h2">Watch them build a real app</h2>
       <p class="prose">This is the real record of one build, not an animation I wrote. They were asked for an app that helps renters get their deposit back. Tap any message to read all of it.</p>
@@ -137,7 +152,7 @@
 
     <section class="section band center" id="payroll" aria-labelledby="payroll-title">
       <div class="wrap">
-        <h2 id="payroll-title" class="h2">Nobody has proven they earn their pay yet</h2>
+        <h2 id="payroll-title" class="h2">Which agent earns its pay? None, provably</h2>
         <p class="prose">These test apps have no web page, so the frontend agent sat this out. I had the other five build 28 small apps, three times each. Then outside tests they never saw checked that each app works and survives known attacks. This is how many passed.</p>
         <ul class="bars"><li class=""><div>One agent, first try<small>0.9 cents per app</small></div><span><i style="--w:50.0%"></i></span><strong>50%</strong></li><li class=""><div>One agent, same money<small>4.7 cents per app</small></div><span><i style="--w:51.2%"></i></span><strong>51%</strong></li><li class="lead-bar"><div>The team of five<small>4.4 cents per app</small></div><span><i style="--w:54.8%"></i></span><strong>55%</strong></li></ul>
         <p class="prose">The team came out slightly ahead of one agent with the same money. The gap is too small to rule out luck. The cheap first try was nearly as good.</p>
@@ -169,7 +184,7 @@
         <h3 class="h3">Then I built a second team. It did not win.</h3>
         <p class="prose">I redesigned the team to spend money only where a test proved a problem, and tried it on 40 new apps nobody had looked at. This is how many worked and survived the attacks.</p>
         <ul class="bars"><li class=""><div>One agent, first try<small>1.4 cents per app</small></div><span><i style="--w:80.0%"></i></span><strong>80%</strong></li><li class=""><div>One agent, same money<small>4.2 cents per app</small></div><span><i style="--w:80.0%"></i></span><strong>80%</strong></li><li class=""><div>One agent, best of many drafts<small>4.1 cents per app</small></div><span><i style="--w:74.2%"></i></span><strong>74%</strong></li><li class=""><div>The first team<small>5.6 cents per app</small></div><span><i style="--w:72.5%"></i></span><strong>73%</strong></li><li class="lead-bar"><div>The second team<small>3.8 cents per app</small></div><span><i style="--w:72.5%"></i></span><strong>73%</strong></li></ul>
-        <p class="prose">The new team tied with the old one, so the old one stays. One agent working alone scored highest, even on its first try, but the gap is small enough to be luck. These apps are easier than the first 28, so the two charts cannot be compared.</p>
+        <p class="prose">The new team tied with the old one, so the old one stays. One agent working alone scored highest, even on its first try, but the gap is small enough to be luck. These apps are easier than the first 28, so the two charts cannot be compared. I later found that four kinds of app here had attack tests that look unfair. Without those tests, the first team and the single agent are about even, at 82% and 83%.</p>
       </div>
     </section>
 
@@ -207,11 +222,14 @@
     <section class="section wrap" id="technical" aria-labelledby="tech-title">
       <h2 id="tech-title" class="h2">Technical details</h2>
       <div class="tech">
-        <div><h3>The test</h3><p>28 backend apps from BaxBench, 3 repeats, 84 runs per team. An app passes only if every functional test passes and no exploit works.</p></div>
+        <div><h3>The bug hunt</h3><p>120 Flask apps of 38 kinds, 24 with a planted bug, plan committed first. Planned result, rounds 1 and 2: +8, 95% interval −1.5 to +19.5 bugs for the team at equal money, so not shown. Round 3 alone, added afterwards: +23, 95% interval +11.0 to +36.0. These intervals cover the choice of apps, not the luck of a run. Only bugs an honest user could run into are counted.</p></div>
+        <div><h3>What made the team better</h3><p>Not only the number of agents. The single agent with just the team's checklist found 19 to 22 bugs for about $12 a run. An outside check that counted as strictly as it could still had the team ahead in both rounds it finished, but by less.</p></div>
+        <div><h3>The third audit</h3><p>40 apps, 3 repeats, 480 builds, plan committed first. New team minus one agent with the same money: −10 points, 95% interval −16 to −4. The laptop slept during part of the grading, so I took 199 grades again. Two changed, both in favour of the new team.</p></div>
+        <div><h3>The first audit</h3><p>28 backend apps from BaxBench, 3 repeats, 84 runs per team. An app passes only if every functional test passes and no exploit works.</p></div>
         <div><h3>Equal money</h3><p>The single agent gets the same model, sandbox and advice, and as much money as the team spent on that app. Team minus single agent: +4 points, 95% interval −5 to +12.</p></div>
         <div><h3>The second audit</h3><p>40 apps from AutoBaxBench, 3 repeats, 480 builds, plan committed first. Second team minus first: 0 points, 95% interval −12 to +12. It cost less, but the interval reaches below the −5 the plan allowed, so it was not adopted.</p></div>
-        <div><h3>The error bars</h3><p>10,000 bootstrap draws that resample whole apps, because repeats of one app are not independent. The plan was committed before the main run.</p></div>
-        <div><h3>The models</h3><p>claude-haiku-5-5 for the audit, claude-opus-5-6 for Roomkeep. A bigger model or bigger apps could change the answer.</p></div>
+        <div><h3>The error bars</h3><p>10,000 bootstrap draws that resample whole apps, because repeats of one app are not independent. Every plan was committed before its main run.</p></div>
+        <div><h3>The models</h3><p>claude-haiku-5-5 for the audits, claude-opus-5-6 for the bug hunt and Roomkeep. A bigger model or bigger apps could change the answer.</p></div>
         <div><h3>The sandbox</h3><p>The app and its tests get a Docker container each, with no network, no root, no capabilities and a read-only disk. Every test gets a fresh server and database.</p></div>
         <div><h3>The log</h3><p>Append-only and hash-chained. It is what the replay above plays, and what lets a crashed run resume.</p></div>
       </div>

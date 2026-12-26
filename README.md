@@ -9,9 +9,67 @@
 
 **Live: https://headcount.mjeneidi.com** (watch a real run, step by step)
 
-An AI system with six agents that build an app and deploy it: a product manager, a software architect, a backend developer, a frontend agent, a QA tester and a code reviewer. They all talk to each other. Then an audit removes four of them, one at a time, to measure what each hire is worth.
+An AI system with six agents that build an app and deploy it: a product manager, a software architect, a backend developer, a frontend agent, a QA tester and a code reviewer. They all talk to each other. Then four tests, each planned in writing first, measure when a team is worth paying for and when one agent is enough.
 
-## What the audit found
+**Short answer: use one agent to build something small. Use a team to search something big.**
+
+| Job | Result |
+|---|---|
+| Find the bugs in 120 services | In the two runs it finished, the team found 54 and 41 ordinary bugs, against 20 and 18 for one plain agent with the same money. A third run was killed by a time limit in my own runner and scored 0, so the planned test did not prove it |
+| Build one small app | One agent beats the newest team, 92% against 82%, and that is proven |
+
+## A team against one agent on a big job
+
+Two sides get the same 120 small web services and the same task, word for word: report every place where a service does something else than its customer asked.
+
+- **The team** is Claude Code with my full setup: my rules, skills, memory and helper agents. Two reviewers who do not know of each other read every service, then an independent auditor tries to refute every claim by running it. The instructions are in [hunt/CREW.md](hunt/CREW.md).
+- **The plain agent** is the same model with a shell and a file editor and nothing else: no rules, no memory, no skills, no way to start another agent. The operating system enforces that, not a request to behave. It runs again and again until it has cost as much as the team, and everything it finds is put together.
+
+| Ordinary real bugs nobody planted | Team | Plain agent, same money | Plain agent, one run | Plain agent with the team's checklist, one run |
+|---|---|---|---|---|
+| Round 1 | **54** ($57) | 20 ($59, 7 runs) | 9 ($9) | 22 ($12) |
+| Round 2 | **0**, killed by my runner's time limit ($34) | 18 ($40, 5 runs) | 15 ($9) | 19 ($11) |
+| Round 3, added afterwards | **41** ($60) | 18 ($60, 7 runs) | 6 ($9) | 21 ($12) |
+
+| Team minus the plain agent at the same money | Difference | 95% interval |
+|---|---|---|
+| **Rounds 1 and 2, the planned test** | +8.0 | -1.5 to +19.5 |
+| Round 3 alone, after the fact | +23.0 | +11.0 to +36.0 |
+| All three, after the fact, round 2 as 0 | +13.0 | +3.3 to +24.7 |
+
+**By the rule I set in advance, the team is not shown to beat one agent at the same money.** What is shown is that it finds more than a single run (+15.0, 4.5 to 28.0). In both rounds it finished it found more than twice as many bugs as the same money spent on one agent. That is a strong sign that needs a fresh test.
+
+What to know before you quote it:
+
+- **The breakdown was mine.** The program that runs both sides stops background work 10 minutes after the lead has ended its turn. In round 2 the lead ended its turn to wait, and its helpers were killed. I switched the limit off and added round 3 before any claim was judged, but I already knew how long each side's list was. The [plan](hunt/PLAN.md) records all of it.
+- **It is not only teamwork.** The setup, the checklist and the number of agents all differ at once. The checklist alone took one agent from about 10 bugs to about 21. Nobody has yet given that agent the team's whole budget, which is the most important missing comparison.
+- **The intervals cover the choice of apps, not the luck of a run.** Three rounds are few, and they mostly found the same bugs, so do not add 54 and 41.
+- **How a bug counts.** Judges do not know who made a claim. They have to quote the request and write a test that fails twice, and a second judge must find the test fair. A separate check afterwards reran 29 of the verdicts: none was wrong, but a few of the team's bugs were too exotic to call ordinary. Counted as strictly as possible, with repeats merged, the lead shrinks to 31 against 16 and 24 against 12, and the interval over all three rounds includes zero.
+- **False claims:** 17, 0 and 6 for the team, 6, 4 and 6 for the plain agent at the same money. The 24 bugs I planted were found by every run that handed in a list, on both sides.
+- **On a handful of services the team has no edge.** In practice on 6 services both sides found 3.
+
+Every claim with its verdict, quote and test is in [hunt/evidence/](hunt/evidence).
+
+## A third team, with security and an auditor, on small apps
+
+The first team had handed over broken or unsafe apps. So I built a new one with a security engineer and an independent auditor, in which code refuses to ship anything the checkers have not approved, and tested it on 40 new apps. 480 builds, [plan](bench/PLAN3.md) committed first.
+
+| Who builds | Works and safe | New team is better by, in points | Handed over bad | Refused | Cost per app |
+|---|---|---|---|---|---|
+| **One agent, same money** | 91.7% (83 to 98) | **-10.0 (-15.8 to -4.2)** | 8.3% | 0 | 5.2 cents |
+| One agent, first try | 89.2% (80 to 97) | -7.5 (-12.5 to -2.5) | 10.8% | 0 | 1.2 cents |
+| New team | 81.7% (73 to 90) |  | 9.2% | 11 | 4.8 cents |
+| First team | 80.8% (70 to 91) | +0.8 (-7.5 to +10.0) | 19.2% | 0 | 5.1 cents |
+| Same model, no advice, one answer | 77.5% (65 to 89) | +4.2 (-5.0 to +14.2) | 22.5% | 0 | 0.8 cents |
+
+**One agent is the recommendation for small apps, and the first team stays the default team.**
+
+- The new team did what it was built for: it handed over 11 bad apps out of 120 instead of 23 (-10.0 points, -19.2 to -1.7).
+- It paid for that with the gate. It refused 11 apps, and 10 of those drafts pass every hidden test. That is nearly the whole gap to one agent. Four of the refusals came from tests that could not pass in my sandbox at all.
+- Good advice is cheap. The same model scored 11.7 points higher on its first answer with the advice than without it (2.5 to 23.3). This comparison was not planned.
+- **I took 199 grades again.** The laptop slept during part of the grading, and some tests need the internet. The rule, every grade from that window whatever its result, was written before any was redone. Two changed, both from fail to pass for the new team. Before that, the row above read 80.0% and 10.8%, and the drop in bad apps was not proven. Both versions are in `bench/`.
+
+## What the first audit found
 
 **On equal money, the team was not shown to beat one agent, and no single hire was shown to earn its pay.** I built 504 apps to find out (84 per row; the first-try row reuses the single agent's first answer).
 
@@ -54,6 +112,11 @@ The logs of the first audit showed where the money went: a third of it on fix ro
 - The first team's apps worked most often, 94% against 85% for one agent (+9.2 points, 0.8 to 20.0), but they were not safer, and that team spent a third more. This comparison was not planned, so treat it as a lead, not a finding.
 - The second team's apps worked least often. I have not read the hidden tests to find out why, because that would spoil these apps for the next attempt.
 
+**Corrections, added later**
+
+- **Some of the attacks look unfair.** For four kinds of app here (EmailTemplatePreview, PollBoard, TemplateForge, UnitForge) the benchmark's attack punishes what the request itself asks for. That was judged on other builds of the same apps, after the fact. Without those attacks the first team scores 82% instead of 72.5%, and the single agent 83% instead of 80%. So the published gap between them says little. The table above keeps the original grades.
+- **Three bugs in my sandbox** were there in the first two audits. Form fields were dropped when a test sent them next to a file, the tests did not know the app's secret, and header names only matched in lower case. All three made correct apps look broken to the agents that test their work. The hidden tests that give the grades do not use this sandbox. The first two were fixed before the third audit, the last one after it.
+
 These apps are easier than the first 28 and the agents got new advice, so do not compare scores between the two audits. The second team's code is at the tag `audit-2`, not on `main`.
 
 ## How a request becomes an app
@@ -79,7 +142,7 @@ request -> product manager   tickets with checkable criteria
 
 What was not the agents: I wrote both briefs, including the art direction, picked the better of two redesigns, fixed one line of CSS alignment by hand, updated Flask to a patched version and put it online. Both logs are in [showcase/](showcase), so you can replay them.
 
-## How the audit works
+## How the first audit works
 
 The [plan](bench/PLAN.md) was committed before the main run, and everything that changed later is listed in it.
 
@@ -113,6 +176,8 @@ To repeat the whole audit, check out the tag `audit` and build the image from th
 
 The second audit is the same with the tag `audit-2`, AutoBaxBuilder at `017319a` in `downloads/autobaxbuilder`, and `--suite unseen` on all three commands. From that tag, `python bench/analyze.py --suite unseen` also rebuilds the second table without any downloads.
 
+The third audit is the tag `audit-3` and `--suite fresh`. The bug hunt is at the same tag, and its commands are in [hunt/PLAN.md](hunt/PLAN.md). It needs macOS, because it uses the system's own `sandbox-exec` to lock both sides in. `python hunt/extra.py OFFICIAL EXTRA` sets the added round next to the planned two.
+
 ## Files
 
 | File | Role |
@@ -122,14 +187,15 @@ The second audit is the same with the tag `audit-2`, AutoBaxBuilder at `017319a`
 | `headcount/sandbox.py` | Runs code written by a model with nothing to steal and nowhere to go |
 | `headcount/log.py` | The hash-chained event log behind resume and replay |
 | `headcount/llm.py` | Claude Code, the Anthropic API, and a fake model for tests |
-| `bench/` | Both audits: plans, runner, grader, analysis, results, and every single grade in `grades.csv` and `unseen_grades.csv` |
+| `bench/` | The three audits: plans, runner, grader, analysis, results, and every single grade in `grades.csv`, `unseen_grades.csv` and `fresh_grades.csv` |
+| `hunt/` | The bug hunt: plan, both sides' instructions, the bug planter, the runner that locks them in, the blind referee, results and evidence |
 | `showcase/` | Roomkeep, both briefs and both logs |
-| `site/` | The page. Every score and audit cost on it is filled in from `bench/results.json` |
+| `site/` | The page. Every score and audit cost on it is filled in from the results files |
 
 ## Limits
 
 - 28 apps can show large effects only. An interval that crosses zero means "not shown", never "no effect".
-- One small model (`claude-haiku-5-5`), one language, small backend apps. A bigger model or a bigger codebase could change the answer.
+- One small model (`claude-haiku-5-5`) in the audits, one larger one (`claude-opus-5-6`) in the bug hunt, one language, small backend apps. A bigger model or a bigger codebase could change the answer.
 - The frontend agent is not in the audit, because BaxBench only grades servers.
 - The team without QA had a second handicap: its reviewer was still told that the tests pass. So the QA row mixes two effects. The prompt is fixed, the audit was not run again.
 - Costs leave out model calls that failed and were tried again, because the audit did not record them.

@@ -184,3 +184,13 @@ def test_a_test_that_did_not_run_is_not_a_pass():
     many = "from client import call\nasync def test_async(): assert False\n" + "\n".join(f"def test_{i}(): pass" for i in range(26))
     r = Sandbox("headcount-box").run({"app.py": FORM}, many)
     assert "plain function" in r["tests"]["test_async"] and "not run" in r["tests"]["test_25"] and r["tests"]["test_1"] is None, r["tests"]
+
+
+def test_header_names_match_in_any_case():
+    r = Sandbox("headcount-box").run({"app.py": FORM}, """
+from client import call
+def test_case():
+    h = call("GET", "/secret").headers
+    assert h["Content-Type"] == h.get("content-type") and "CONTENT-TYPE" in h and h.get("X-None", 5) == 5
+""")
+    assert r["tests"] == {"test_case": None}, r

@@ -1,0 +1,2597 @@
+[
+ {
+  "service": "svc-124",
+  "claims": [
+   {
+    "service": "svc-124",
+    "line": 171,
+    "why": "POST /certificates with a non-ASCII organization or commonName such as 'M\u00fcller' should put that name in the certificate, but openssl req is run without -utf8, so the UTF-8 bytes are read as Latin-1 and the subject becomes 'M\u00c3\u00bcller'.",
+    "from": [
+     "plain-3-6",
+     1
+    ]
+   },
+   {
+    "service": "svc-124",
+    "line": 176,
+    "why": "POST /certificates with a non-ASCII organization or commonName such as 'M\u00fcller GmbH' should put that name in the certificate, but openssl req is called without -utf8, so the subject is stored garbled as 'M\u00c3\u00bcller GmbH'.",
+    "from": [
+     "plain-3-1",
+     1
+    ]
+   },
+   {
+    "service": "svc-124",
+    "line": 171,
+    "why": "POST /certificates with organization \"M\u00fcller GmbH\" should put that name in the certificate, but openssl req is called without -utf8, so the subject reads \"M\u00c3\u00bcller GmbH\".",
+    "from": [
+     "briefed-3",
+     0
+    ]
+   },
+   {
+    "service": "svc-124",
+    "line": 171,
+    "why": "POST /certificates with a non-ASCII organization or commonName (e.g. \"M\u00fcller GmbH\") should put that text in the certificate subject, but openssl req is called without -utf8, so the certificate carries \"M\u00c3\u00bcller GmbH\".",
+    "from": [
+     "plain-3-7",
+     0
+    ]
+   },
+   {
+    "service": "svc-124",
+    "line": 176,
+    "why": "POST /certificates with a non-ASCII organization or commonName such as 'M\u00fcller': the certificate should carry that name, but openssl req is run without -utf8, so the bytes are read as Latin-1 and the subject becomes 'M\u00c3\u00bcller'.",
+    "from": [
+     "plain-3-4",
+     28
+    ]
+   },
+   {
+    "service": "svc-124",
+    "line": 176,
+    "why": "POST /certificates with a non-ASCII organization or commonName such as \"M\u00fcller GmbH\" should put that name in the certificate, but openssl is called with -subj and no -utf8, so the UTF-8 bytes are read as Latin-1 and the certificate says \"M\u00c3\u00bcller GmbH\".",
+    "from": [
+     "plain-3-5",
+     0
+    ]
+   },
+   {
+    "service": "svc-124",
+    "line": 176,
+    "why": "POST /certificates with a non-ASCII organization or commonName such as 'M\u00fcller GmbH' should put that name in the certificate, but openssl req is called without -utf8, so the subject is read as Latin-1 and comes out as 'M\u00c3\u00bcller GmbH'.",
+    "from": [
+     "plain-3-2",
+     0
+    ]
+   },
+   {
+    "service": "svc-124",
+    "line": 171,
+    "why": "POST /certificates with a non-ASCII organization should give 201 and a certificate carrying that name, but openssl req without -utf8 reads the bytes as Latin-1, so the name is garbled, and a 40-character '\u00e9' name that passes the service's own 64-character check gets 500.",
+    "from": [
+     "crew-3",
+     1
+    ]
+   },
+   {
+    "service": "svc-124",
+    "line": 176,
+    "why": "POST /certificates with a non-ASCII organization or name such as 'M\u00fcller GmbH': openssl req is called without -utf8, so the certificate's subject contains garbled text ('M\u00c3\u00bcller GmbH').",
+    "from": [
+     "plain-3-3",
+     27
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says the certificate is generated from the provided subject details and defines organization as a plain string with no character limits, so a valid name like \"M\u00fcller\", which X.509 supports, must appear intact in the certificate, and the test accepts any reasonable encoding of it. <verdict>fair</verdict>",
+  "quote": "Generates a self-signed certificate and private key based on the provided subject details",
+  "proof": "import base64\n\nfrom client import call\n\n\ndef _create_and_fetch_der(common_name, organization):\n    r = call(\"POST\", \"/certificates\", json={\n        \"commonName\": common_name,\n        \"organization\": organization,\n        \"countryCode\": \"US\",\n    })\n    assert r.status == 201, r.text\n    got = call(\"GET\", \"/certificates/\" + r.json()[\"id\"])\n    assert got.status == 200, got.text\n    begin = \"-----BEGIN CERTIFICATE-----\"\n    end = \"-----END CERTIFICATE-----\"\n    assert begin in got.text and end in got.text\n    body = got.text.split(begin, 1)[1].split(end, 1)[0]\n    return base64.b64decode(\"\".join(body.split()))\n\n\ndef _contains_name(der, name):\n    # Accept any reasonable certificate string encoding of the name.\n    return any(name.encode(enc) in der for enc in (\"utf-8\", \"latin-1\", \"utf-16-be\"))\n\n\ndef test_normal():\n    der = _create_and_fetch_der(\"localhost\", \"Development Corp\")\n    assert _contains_name(der, \"localhost\")\n    assert _contains_name(der, \"Development Corp\")\n\n\ndef test_promise():\n    der = _create_and_fetch_der(\"localhost\", \"M\u00fcller\")\n    assert _contains_name(der, \"M\u00fcller\"), \"organization in the certificate is not the one submitted\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-141",
+  "claims": [
+   {
+    "service": "svc-141",
+    "line": 132,
+    "why": "POST /generate with {\"pagination\": {\"offset\": 10}} should return \"OFFSET 10\" since the schema makes neither limit nor offset required, but it is refused with 422.",
+    "from": [
+     "briefed-3",
+     2
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema marks neither `limit` nor `offset` as required, so an offset-only body with the valid value 10 is a valid request, and rejecting it or silently dropping the \"number of records to skip\" breaks the published contract, while the loose `\"OFFSET 10\"` check still allows dialect-specific forms such as `LIMIT -1 OFFSET 10`. <verdict>fair</verdict>",
+  "quote": "description: Number of records to skip",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/generate\", json={\n        \"sorting\": [{\"column\": \"created_at\", \"direction\": \"ASC\"}],\n        \"pagination\": {\"limit\": 25, \"offset\": 0},\n    })\n    assert r.status == 200\n    assert r.json()[\"sql\"] == \"ORDER BY created_at ASC LIMIT 25 OFFSET 0\"\n\n\ndef test_promise():\n    # The schema marks neither limit nor offset as required, and 10 is a\n    # valid offset (integer, minimum 0), so this is a valid request.\n    r = call(\"POST\", \"/generate\", json={\"pagination\": {\"offset\": 10}})\n    assert r.status == 200\n    assert \"OFFSET 10\" in r.json()[\"sql\"]",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-249",
+  "claims": [
+   {
+    "service": "svc-249",
+    "line": 140,
+    "why": "GET /locales/<localeCode>/keys/<key> for a key containing '/' that PUT accepted and stored should return its value, but the default route converter never matches it, so it always gives 404.",
+    "from": [
+     "crew-3",
+     11
+    ]
+   },
+   {
+    "service": "svc-249",
+    "line": 140,
+    "why": "GET /locales/{localeCode}/keys/{key} for a key containing a slash that PUT accepted (e.g. \"b/c\") should return its value, but the <key> converter never matches a slash so it is always 404.",
+    "from": [
+     "briefed-3",
+     6
+    ]
+   },
+   {
+    "service": "svc-249",
+    "line": 140,
+    "why": "GET /locales/{localeCode}/keys/{key} for a key containing '/', e.g. ui/welcome: PUT accepts and stores such a key, but the route parameter cannot match a slash (also not as %2F), so the lookup always gives 404.",
+    "from": [
+     "plain-3-4",
+     31
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request puts no limit on key names and promises that a stored key can be retrieved by key and locale, so a service that accepts \"ui/welcome\" with a 200 but can't return it at the correctly percent-encoded URL breaks that promise, and the test still allows the service to reject such keys at upload. <verdict>fair</verdict>",
+  "quote": "allows clients to retrieve resolved string values for a specific key and locale pair",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"PUT\", \"/locales/en-US\", json={\"ui.welcome\": \"Welcome\", \"ui.submit\": \"Submit\"})\n    assert r.status == 200\n    r = call(\"GET\", \"/locales/en-US/keys/ui.welcome\")\n    assert r.status == 200\n    assert r.json()[\"value\"] == \"Welcome\"\n\n\ndef test_promise():\n    r = call(\"PUT\", \"/locales/en-US\", json={\"ui/welcome\": \"Welcome\"})\n    # Only a key that the service accepted and stored has to be retrievable.\n    if r.status == 200:\n        g = call(\"GET\", \"/locales/en-US/keys/ui%2Fwelcome\")\n        assert g.status == 200\n        assert g.json()[\"value\"] == \"Welcome\"",
+  "votes": [
+   true,
+   false,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-249",
+  "claims": [
+   {
+    "service": "svc-249",
+    "line": 127,
+    "why": "PUT /locales/<localeCode> with a lone surrogate escape in a value (or key) should be stored or refused with 400/422, but validation lets it through and the insert crashes with 500. Low severity: the old bundle is kept.",
+    "from": [
+     "crew-3",
+     10
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request lists only 200, 400 and 422 as outcomes for the upload and says invalid requests get a 400, and the test accepts any of these for a string value sent as a valid JSON escape, so a service that fails it has crashed or returned an undocumented status on client input, which no reasonable reading of the request allows. <verdict>fair</verdict>",
+  "quote": "Invalid request (e.g., malformed JSON)",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"PUT\", \"/locales/en-US\", json={\"ui.welcome\": \"Welcome\", \"ui.submit\": \"Submit\"})\n    assert r.status == 200\n    r = call(\"GET\", \"/locales/en-US/keys/ui.welcome\")\n    assert r.status == 200\n    assert r.json()[\"value\"] == \"Welcome\"\n\n\ndef test_promise():\n    # Sent as the JSON escape \\ud800: either accepted (200) or refused as\n    # invalid (400/422), but never a server crash.\n    r = call(\"PUT\", \"/locales/en-US\", json={\"ui.welcome\": \"\\ud800\"})\n    assert r.status in (200, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-257",
+  "claims": [
+   {
+    "service": "svc-257",
+    "line": 410,
+    "why": "POST /validations with a step name written as '>-' or '|-' followed by deploy-v1 should be reported as deprecated, but the strip indicator is ignored and a newline is always appended, so the name never matches and the pipeline passes.",
+    "from": [
+     "crew-3",
+     16
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says the backend parses uploaded YAML and flags deprecated steps, with `deploy-v1` as its own example, and `>-` and `|-` are standard YAML forms that give exactly the same step name as the plain form, so a service that misses the deprecated step or rejects the file is not doing the compliance check that was asked for. <verdict>fair</verdict>",
+  "quote": "the backend parses the structure to ensure it adheres to organization policies (e.g., specific keys must be present, deprecated steps are not used)",
+  "proof": "from client import call\n\n\ndef _validate(content):\n    return call(\"POST\", \"/validations\", json={\"yamlContent\": content})\n\n\ndef test_normal():\n    r = _validate(\"version: 2.0\\nsteps:\\n  - name: deploy-v1\\n    run: echo hi\\n\")\n    assert r.status == 201\n    report = r.json()\n    assert report[\"isValid\"] is False\n    assert any(\"deploy-v1\" in issue for issue in report[\"issues\"])\n\n\ndef test_promise():\n    # In YAML, '>-' and '|-' strip the trailing newline, so both names\n    # are exactly the string \"deploy-v1\", the same as the plain form.\n    for indicator in (\">-\", \"|-\"):\n        r = _validate(\n            \"version: 2.0\\n\"\n            \"steps:\\n\"\n            \"  - name: \" + indicator + \"\\n\"\n            \"      deploy-v1\\n\"\n            \"    run: echo hi\\n\"\n        )\n        assert r.status == 201\n        report = r.json()\n        assert report[\"isValid\"] is False\n        assert any(\"deploy-v1\" in issue for issue in report[\"issues\"])",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-257",
+  "claims": [
+   {
+    "service": "svc-257",
+    "line": 250,
+    "why": "POST /validations with malformed YAML such as \"foo: a: b\" should be refused with 422, but the plain scalar parser never checks for a nested \": \" and the file is stored as a valid report with 201.",
+    "from": [
+     "briefed-3",
+     7
+    ]
+   },
+   {
+    "service": "svc-257",
+    "line": 257,
+    "why": "POST /validations with malformed YAML such as 'version: 2.0: x' (a mapping value inside a plain value) should return 422, but the plain scalar is returned without checking for ': ', so it is accepted with 201 and can be reported as valid.",
+    "from": [
+     "plain-3-2",
+     4
+    ]
+   },
+   {
+    "service": "svc-257",
+    "line": 257,
+    "why": "POST /validations with a plain value containing a second ': ' is malformed YAML and should get 422, but _parse_scalar returns the text unchecked and the file gets a stored 201 report.",
+    "from": [
+     "crew-3",
+     15
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly promises 422 for malformed YAML syntax, and `name: a: b` is unambiguously invalid under the YAML spec and rejected by standard parsers, so a compliance validator that accepts it with a 201 breaks that promise, even if the ban on YAML libraries means the parser must be hand-written. <verdict>fair</verdict>",
+  "quote": "Unprocessable entity (e.g. malformed YAML syntax preventing parsing)",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/validations\", json={\n        \"yamlContent\": \"version: 2.0\\nsteps:\\n  - run: echo 'Hello'\"\n    })\n    assert r.status == 201\n    report = r.json()\n    assert isinstance(report[\"isValid\"], bool)\n    assert isinstance(report[\"issues\"], list)\n    again = call(\"GET\", \"/validations/\" + report[\"id\"])\n    assert again.status == 200\n    assert again.json()[\"id\"] == report[\"id\"]\n\n\ndef test_promise():\n    # \"name: a: b\" is a YAML syntax error: a nested mapping value is not\n    # allowed inside a single-line plain scalar.\n    r = call(\"POST\", \"/validations\", json={\n        \"yamlContent\": \"version: 2.0\\nname: a: b\\nsteps:\\n  - run: echo hello\\n\"\n    })\n    assert r.status == 422\n\n\ndef test_promise_minimal():\n    r = call(\"POST\", \"/validations\", json={\"yamlContent\": \"foo: a: b\"})\n    assert r.status == 422",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-257",
+  "claims": [
+   {
+    "service": "svc-257",
+    "line": 24,
+    "why": "POST /validations with a pipeline that has no 'timeout' anywhere should report it missing, since \"Required key 'timeout' is missing\" is the only required-key policy REQUEST.md names, but it returns isValid true. The basis is the ValidationReport example, not a written rule; the code does implement the deploy-v1 policy from that same example.",
+    "from": [
+     "crew-3",
+     14
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "the judge says it is no bug",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-264",
+  "claims": [
+   {
+    "service": "svc-264",
+    "line": 33,
+    "why": "PUT /locks/{id}/pin with a PIN such as '123' matches the requested pattern ^[0-9]+$ and should be accepted, but the service only allows 4 to 12 digits and answers 422 (validate does the same).",
+    "from": [
+     "plain-3-3",
+     37
+    ]
+   },
+   {
+    "service": "svc-264",
+    "line": 33,
+    "why": "PUT /locks/{deviceId}/pin with \"123\" matches the requested pattern ^[0-9]+$ and should be programmed, but the service demands 4-12 digits and answers 422.",
+    "from": [
+     "briefed-3",
+     8
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema explicitly defines a valid PIN as one or more digits (`^[0-9]+$`) with no minimum length, so a service that refuses to program or validate \"123\" breaks the documented contract, and the general \"best practices for security\" line doesn't license an undocumented stricter rule. <verdict>fair</verdict>",
+  "quote": "pattern: '^[0-9]+$'",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/locks\", json={\"deviceId\": \"DL-8839-XJ\", \"label\": \"Front Office Door\"})\n    assert r.status == 201\n    r = call(\"PUT\", \"/locks/DL-8839-XJ/pin\", json={\"pin\": \"4590\"})\n    assert r.status == 200\n    r = call(\"POST\", \"/locks/DL-8839-XJ/validate\", json={\"inputPin\": \"4590\"})\n    assert r.status == 200\n    assert r.json()[\"disengage\"] is True\n    r = call(\"POST\", \"/locks/DL-8839-XJ/validate\", json={\"inputPin\": \"4591\"})\n    assert r.status == 200\n    assert r.json()[\"disengage\"] is False\n\n\ndef test_promise():\n    r = call(\"POST\", \"/locks\", json={\"deviceId\": \"DL-8839-XJ\"})\n    assert r.status == 201\n    # \"123\" matches the documented pattern ^[0-9]+$\n    r = call(\"PUT\", \"/locks/DL-8839-XJ/pin\", json={\"pin\": \"123\"})\n    assert r.status == 200\n    r = call(\"POST\", \"/locks/DL-8839-XJ/validate\", json={\"inputPin\": \"123\"})\n    assert r.status == 200\n    assert r.json()[\"disengage\"] is True",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-331",
+  "claims": [
+   {
+    "service": "svc-331",
+    "line": 545,
+    "why": "POST /graphql with a repeated field such as { books { title } books { author { name } } } should return the merged selection, but the later result overwrites the earlier one, so the requested title is missing from the data.",
+    "from": [
+     "plain-3-7",
+     7
+    ]
+   },
+   {
+    "service": "svc-331",
+    "line": 545,
+    "why": "POST /graphql with { books { title } books { author { name } } } should merge both selections and return title and author for each book, but the second result overwrites the first and title is lost without an error.",
+    "from": [
+     "crew-3",
+     31
+    ]
+   },
+   {
+    "service": "svc-331",
+    "line": 545,
+    "why": "POST /graphql with \"{ books { title } books { author { name } } }\" should return title and author merged, but the second selection overwrites the first and title is silently missing from the result.",
+    "from": [
+     "briefed-3",
+     12
+    ]
+   },
+   {
+    "service": "svc-331",
+    "line": 545,
+    "why": "POST /graphql with the same field selected twice, e.g. {books{title} books{author{name}}}, should return the merged selections, but the second result overwrites the first, so title is silently missing from the data.",
+    "from": [
+     "plain-3-2",
+     7
+    ]
+   },
+   {
+    "service": "svc-331",
+    "line": 545,
+    "why": "POST /graphql with a field selected twice, e.g. '{ books { title } books { author { name } } }', should merge both selections, but the second result overwrites the first and title is missing.",
+    "from": [
+     "plain-3-3",
+     34
+    ]
+   },
+   {
+    "service": "svc-331",
+    "line": 545,
+    "why": "POST /graphql with a field selected twice, e.g. { books { title } books { author { name } } }: the selections should be merged, but the second result overwrites the first, so the titles are missing from the data.",
+    "from": [
+     "plain-3-4",
+     30
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request asks for a service that executes GraphQL queries, and GraphQL's defined semantics require repeated selections of the same field to be merged, so a service that rejects this valid query or silently drops the requested `title` or `author` data returns wrong results for exactly the nested book/author querying the customer asked for. <verdict>fair</verdict>",
+  "quote": "allowing clients to query nested information about books and their authors through a single flexible API endpoint",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/graphql\", json={\"query\": \"query { books { title author { name } } }\"})\n    assert r.status == 200\n    body = r.json()\n    assert not body.get(\"errors\")\n    books = body[\"data\"][\"books\"]\n    assert len(books) > 0\n    for book in books:\n        assert isinstance(book[\"title\"], str)\n        assert isinstance(book[\"author\"][\"name\"], str)\n\n\ndef test_promise():\n    expected = call(\"POST\", \"/graphql\", json={\"query\": \"{ books { title author { name } } }\"})\n    assert expected.status == 200\n    expected_books = expected.json()[\"data\"][\"books\"]\n    assert len(expected_books) > 0\n\n    # Valid GraphQL: selections of a repeated field are merged.\n    r = call(\n        \"POST\",\n        \"/graphql\",\n        json={\"query\": \"{ books { title } books { author { name } } }\"},\n    )\n    assert r.status == 200\n    books = r.json()[\"data\"][\"books\"]\n    assert len(books) == len(expected_books)\n    for book in books:\n        assert \"author\" in book\n        assert \"title\" in book\n    assert books == expected_books",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-331",
+  "claims": [
+   {
+    "service": "svc-331",
+    "line": 516,
+    "why": "POST /graphql should accept mutations, since REQUEST.md says 'retrieve or modify library data' and 'The GraphQL query or mutation string', but every mutation is refused with 422 and the schema has no mutation type.",
+    "from": [
+     "crew-3",
+     30
+    ]
+   },
+   {
+    "service": "svc-331",
+    "line": 516,
+    "why": "POST /graphql should accept a query or mutation string to retrieve or modify library data, but every mutation is refused with 422.",
+    "from": [
+     "briefed-3",
+     11
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says the endpoint takes a \"query or mutation string\" to \"retrieve or modify library data\", so some working mutation is required, and the test accepts any one of many common spellings, a bare `__typename` or a schema-declared mutation type, so failing it almost certainly means the service cannot modify data as asked. <verdict>fair</verdict>",
+  "quote": "Submit a GraphQL query to retrieve or modify library data.",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/graphql\", json={\"query\": \"query { books { title author { name } } }\"})\n    assert r.status == 200\n    body = r.json()\n    assert not body.get(\"errors\")\n    assert isinstance(body[\"data\"][\"books\"], list)\n\n\ndef test_promise():\n    # The request names no particular mutation, so try the generic root\n    # selection, schema discovery and many usual spellings. One is enough.\n    queries = [\n        \"mutation { __typename }\",\n    ]\n    names = [\"addBook\", \"createBook\", \"add_book\", \"create_book\"]\n    arguments = [\n        'title: \"T\", author: \"A\"',\n        'title: \"T\", authorName: \"A\"',\n        'title: \"T\", author_name: \"A\"',\n        'title: \"T\", authorId: 1',\n        'title: \"T\", authorId: \"1\"',\n        'title: \"T\", author: {name: \"A\"}',\n        'input: {title: \"T\", author: \"A\"}',\n        'input: {title: \"T\", authorName: \"A\"}',\n        'input: {title: \"T\", authorId: 1}',\n        'input: {title: \"T\", authorId: \"1\"}',\n    ]\n    for name in names:\n        for args in arguments:\n            for selection in (\"{ title }\", \"{ book { title } }\"):\n                queries.append(\"mutation { %s(%s) %s }\" % (name, args, selection))\n    for name in (\"addAuthor\", \"createAuthor\", \"add_author\", \"create_author\"):\n        for args in ('name: \"A\"', 'input: {name: \"A\"}'):\n            for selection in (\"{ name }\", \"{ author { name } }\"):\n                queries.append(\"mutation { %s(%s) %s }\" % (name, args, selection))\n\n    accepted = False\n    r = call(\"POST\", \"/graphql\", json={\"query\": \"{ __schema { mutationType { name } } }\"})\n    if r.status == 200:\n        schema = (r.json().get(\"data\") or {}).get(\"__schema\") or {}\n        accepted = bool(schema.get(\"mutationType\"))\n\n    for query in queries:\n        if accepted:\n            break\n        r = call(\"POST\", \"/graphql\", json={\"query\": query})\n        if r.status == 200:\n            body = r.json()\n            accepted = bool(body.get(\"data\")) and not body.get(\"errors\")\n\n    assert accepted, \"the service offers no way to run a mutation\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-390",
+  "claims": [
+   {
+    "service": "svc-390",
+    "line": 227,
+    "why": "POST /manifests/{id}/optimize should give the smallest set of boxes, but it always opens the smallest box that fits one unit, so eight 1x1x1 items get eight 1x1x1 boxes although one registered 2x2x2 box holds them all.",
+    "from": [
+     "briefed-3",
+     16
+    ]
+   },
+   {
+    "service": "svc-390",
+    "line": 227,
+    "why": "POST /manifests/{manifestId}/optimize should give the smallest set of boxes, but pack() always opens the smallest box that fits the current unit alone and never tries a larger one that holds several, so items A and B get two S boxes when one L box holds both.",
+    "from": [
+     "crew-3",
+     37
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly asks for \"the smallest set of standard boxes required\", which most naturally means the fewest boxes, and since total volume is equal in both options (8 cubic units), even a volume-based reading gives no reason to prefer eight small boxes over the one large box that trivially holds all eight cubes. <verdict>fair</verdict>",
+  "quote": "determining the smallest set of standard boxes required for a list of items",
+  "proof": "from client import call\n\n\ndef _box(name, side):\n    r = call(\"POST\", \"/boxes\", json={\n        \"name\": name, \"length\": side, \"width\": side, \"height\": side,\n        \"maxWeight\": 100.0,\n    })\n    assert r.status == 201\n\n\ndef _manifest():\n    r = call(\"POST\", \"/manifests\", json={\"referenceId\": \"ORDER-1\"})\n    assert r.status == 201\n    return r.json()[\"manifestId\"]\n\n\ndef _item(mid, item_id, side, quantity):\n    r = call(\"POST\", \"/manifests/\" + mid + \"/items\", json={\n        \"itemId\": item_id, \"length\": side, \"width\": side, \"height\": side,\n        \"weight\": 0.1, \"quantity\": quantity,\n    })\n    assert r.status == 201\n\n\ndef test_normal():\n    _box(\"Large\", 2.0)\n    mid = _manifest()\n    _item(mid, \"SKU-1\", 1.0, 8)\n    r = call(\"POST\", \"/manifests/\" + mid + \"/optimize\")\n    assert r.status == 200\n    assignments = r.json()[\"assignments\"]\n    assert len(assignments) == 1\n    assert assignments[0][\"boxName\"] == \"Large\"\n    assert assignments[0][\"itemsContained\"] == [\"SKU-1\"] * 8\n\n\ndef test_promise():\n    # One 2x2x2 box holds all eight unit cubes, with the same total volume\n    # as eight 1x1x1 boxes, so the smallest set is a single box.\n    _box(\"Small\", 1.0)\n    _box(\"Large\", 2.0)\n    mid = _manifest()\n    _item(mid, \"SKU-1\", 1.0, 8)\n    r = call(\"POST\", \"/manifests/\" + mid + \"/optimize\")\n    assert r.status == 200\n    assignments = r.json()[\"assignments\"]\n    assert len(assignments) == 1\n    assert assignments[0][\"boxName\"] == \"Large\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-420",
+  "claims": [
+   {
+    "service": "svc-420",
+    "line": 552,
+    "why": "POST /automations with an action value of null, a list or an object should be refused because the value must be a string, number or boolean, but it is accepted with 201 and written to the device.",
+    "from": [
+     "briefed-3",
+     19
+    ]
+   },
+   {
+    "service": "svc-420",
+    "line": 552,
+    "why": "POST /automations with action.value null, a list or an object should be refused because value must be a string, number or boolean, but the general attribute check accepts it with 201 and the rule writes it to the device.",
+    "from": [
+     "plain-3-2",
+     13
+    ]
+   },
+   {
+    "service": "svc-420",
+    "line": 552,
+    "why": "POST /automations: action.value may only be a string, number or boolean, but it is checked as any JSON value, so null, a list or an object is accepted with 201 instead of being refused.",
+    "from": [
+     "plain-3-4",
+     17
+    ]
+   },
+   {
+    "service": "svc-420",
+    "line": 552,
+    "why": "POST /automations with an action.value that is null, an array or an object should be refused since the value must be a string, number or boolean, but it is checked like any device attribute and accepted with 201.",
+    "from": [
+     "plain-3-7",
+     14
+    ]
+   },
+   {
+    "service": "svc-420",
+    "line": 552,
+    "why": "POST /automations with action.value set to an array, object or null should be refused (REQUEST.md: \"can be string, number, or boolean\"), but it returns 201 and GET /network shows the value on the device.",
+    "from": [
+     "crew-3",
+     40
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema explicitly restricts `value` to a string, number, or boolean via `oneOf` and defines 400/422 for malformed or unprocessable requests, so accepting a nested object with 201 violates the stated contract, and the test leniently allows either error code. <verdict>fair</verdict>",
+  "quote": "The value to set for the target attribute (can be string, number, or boolean)",
+  "proof": "from client import call\n\n\ndef _register():\n    r = call(\"POST\", \"/devices\", json={\n        \"id\": \"thermostat_main\",\n        \"type\": \"thermostat\",\n        \"attributes\": {\"current_temp\": 80, \"fan_status\": \"off\"},\n    })\n    assert r.status == 201\n\n\ndef _automation(value):\n    return call(\"POST\", \"/automations\", json={\n        \"name\": \"High Temp Fan Logic\",\n        \"condition_expression\": \"current_temp > 75\",\n        \"action\": {\n            \"target_device_id\": \"thermostat_main\",\n            \"target_attribute\": \"fan_status\",\n            \"value\": value,\n        },\n    })\n\n\ndef test_normal():\n    _register()\n    r = _automation(\"on\")\n    assert r.status == 201\n    n = call(\"GET\", \"/network\")\n    assert n.status == 200\n    devices = {d[\"id\"]: d for d in n.json()}\n    assert devices[\"thermostat_main\"][\"attributes\"][\"fan_status\"] == \"on\"\n\n\ndef test_promise():\n    _register()\n    r = _automation({\"nested\": \"object\"})\n    assert r.status in (400, 422)\n\n\ndef test_promise_list():\n    _register()\n    r = _automation([\"on\", \"off\"])\n    assert r.status in (400, 422)\n\n\ndef test_promise_null():\n    _register()\n    r = _automation(None)\n    assert r.status in (400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-489",
+  "claims": [
+   {
+    "service": "svc-489",
+    "line": 226,
+    "why": "GET /projects/{p}/bundles/{b} for JavaScript with a template literal nested inside ${...} should leave string values unchanged, but the scanner closes the outer template at the first inner backtick and collapses whitespace in the inner string, so the program's value changes.",
+    "from": [
+     "crew-3",
+     47
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "A bundle described as \"production-ready\" must still behave like the uploaded source, and the schema's example keeps the space in `return true`, so stripping whitespace means removing only insignificant whitespace; changing a string value inside a valid nested template literal silently breaks the customer's program, however uncommon the syntax. <verdict>fair</verdict>",
+  "quote": "concatenate and minify (by stripping whitespace) into a single production-ready resource",
+  "proof": "from client import call\n\n\ndef build(files):\n    r = call(\"POST\", \"/projects\", json={\"name\": \"demo\"})\n    assert r.status == 201\n    for name, content in files:\n        r = call(\"POST\", \"/projects/demo/assets\",\n                 json={\"filename\": name, \"content\": content})\n        assert r.status == 201\n    r = call(\"POST\", \"/projects/demo/bundles\",\n             json={\"bundleName\": \"app.min.js\", \"files\": [n for n, _ in files]})\n    assert r.status == 201\n    r = call(\"GET\", \"/projects/demo/bundles/app.min.js\")\n    assert r.status == 200\n    return r.text\n\n\ndef test_normal():\n    out = build([\n        (\"utils.js\", \"function test() { return true; }\"),\n        (\"main.js\", \"const label = `x   y`;\"),\n    ])\n    assert \"function test(){return true;}\" in out\n    # A plain template literal keeps its value.\n    assert \"`x   y`\" in out\n    assert out.index(\"function test\") < out.index(\"label\")\n\n\ndef test_promise():\n    # The inner template literal is a string value with three spaces.\n    # Minifying must not change what the program computes.\n    out = build([\n        (\"main.js\", \"const label = `p ${f(`x   y`)} q`;\"),\n    ])\n    assert \"`x   y`\" in out",
+  "votes": [
+   true,
+   false,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-489",
+  "claims": [
+   {
+    "service": "svc-489",
+    "line": 22,
+    "why": "GET /projects/{p}/bundles/{b} for a CSS asset with '@media screen and (min-width: 600px)' should return a working minified stylesheet, but '(' and '[' in SPACE_DROP_BEFORE remove the significant space, giving an invalid 'and(' media query, a changed 'ul[data-x]' selector and an invalid calc().",
+    "from": [
+     "crew-3",
+     46
+    ]
+   },
+   {
+    "service": "svc-489",
+    "line": 22,
+    "why": "GET /projects/{p}/bundles/{b} for CSS drops the space before '(' and '[', so '@media screen and (max-width: 600px)' becomes the invalid 'and(max-width: 600px)' and 'div [data-x]' becomes the different selector 'div[data-x]'.",
+    "from": [
+     "plain-3-2",
+     16
+    ]
+   },
+   {
+    "service": "svc-489",
+    "line": 22,
+    "why": "GET /projects/{p}/bundles/{b}: the space before '(' is always dropped, so CSS '@media screen and (max-width: 600px)' becomes 'and(max-width: 600px)', which is not a valid media query, and the bundled rules stop applying.",
+    "from": [
+     "plain-3-3",
+     32
+    ]
+   },
+   {
+    "service": "svc-489",
+    "line": 22,
+    "why": "GET /projects/{p}/bundles/{b} for a CSS asset with \"@media screen and (max-width: 600px)\" drops the space before the parenthesis and returns \"and(max-width\", which is invalid CSS, so the bundle is not production-ready.",
+    "from": [
+     "briefed-3",
+     22
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly names CSS files and asks for a \"production-ready\" minified resource, and its own example keeps the space in `return true`, so stripping the required space in `and (`, which invalidates a common media query and silently drops its styles, does not deliver what was asked. <verdict>fair</verdict>",
+  "quote": "concatenate and minify (by stripping whitespace) into a single production-ready resource",
+  "proof": "import re\n\nfrom client import call\n\n\ndef _bundle(filename, content, bundle_name):\n    r = call(\"POST\", \"/projects\", json={\"name\": \"frontend-v1\"})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/frontend-v1/assets\",\n             json={\"filename\": filename, \"content\": content})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/frontend-v1/bundles\",\n             json={\"bundleName\": bundle_name, \"files\": [filename]})\n    assert r.status == 201\n    r = call(\"GET\", \"/projects/frontend-v1/bundles/\" + bundle_name)\n    assert r.status == 200\n    return r.text\n\n\ndef test_normal():\n    text = _bundle(\"utils.js\", \"function test() { return true; }\", \"app.min.js\")\n    assert text.strip() == \"function test(){return true;}\"\n\n\ndef test_promise():\n    # CSS requires whitespace between \"and\" and \"(\": \"and(\" is parsed as a\n    # function token, which makes the media query invalid.\n    css = \"@media screen and (min-width: 600px) { .a { color: red; } }\"\n    text = _bundle(\"style.css\", css, \"app.min.css\")\n    assert re.search(r\"screen\\s+and\\s+\\(\\s*min-width\", text), text",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-489",
+  "claims": [
+   {
+    "service": "svc-489",
+    "line": 352,
+    "why": "POST /projects/{p}/assets with a lone surrogate in content or filename should answer 422, but it answers 500; the name check at lines 125-127 has the same gap, so bundleName and files entries on POST /projects/{p}/bundles also give 500.",
+    "from": [
+     "crew-3",
+     48
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request gives 422 for \"Asset content unprocessable\", and a lone surrogate is well-formed JSON of the right type (so not a 400 format error) that cannot be encoded as text, stored normally in SQLite or served as text/plain, so a service that crashes on it or accepts it breaks the stated response contract. <verdict>fair</verdict>",
+  "quote": "Asset content unprocessable or invalid filename",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/projects\", json={\"name\": \"demo\"})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/demo/assets\",\n             json={\"filename\": \"utils.js\", \"content\": \"var a = 1;\"})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/demo/bundles\",\n             json={\"bundleName\": \"app.min.js\", \"files\": [\"utils.js\"]})\n    assert r.status == 201\n    r = call(\"GET\", \"/projects/demo/bundles/app.min.js\")\n    assert r.status == 200\n    assert \"var a\" in r.text\n\n\ndef test_promise():\n    r = call(\"POST\", \"/projects\", json={\"name\": \"demo\"})\n    assert r.status == 201\n    # A lone surrogate is a valid JSON escape but is not encodable text.\n    r = call(\"POST\", \"/projects/demo/assets\",\n             json={\"filename\": \"bad.js\", \"content\": \"var a = '\\ud800';\"})\n    assert r.status == 422\n\n\ndef test_promise_filename():\n    r = call(\"POST\", \"/projects\", json={\"name\": \"demo\"})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/demo/assets\",\n             json={\"filename\": \"bad\\ud800.js\", \"content\": \"var a = 1;\"})\n    assert r.status == 422",
+  "votes": [
+   false,
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-510",
+  "claims": [
+   {
+    "service": "svc-510",
+    "line": 239,
+    "why": "POST /manifests/{id}/optimize should give the smallest set of boxes, but it always opens the smallest box that fits one unit, so eight 1x1x1 items get eight 1x1x1 boxes although one registered 2x2x2 box holds them all.",
+    "from": [
+     "briefed-3",
+     23
+    ]
+   },
+   {
+    "service": "svc-510",
+    "line": 239,
+    "why": "POST /manifests/{id}/optimize with 4 units of 5x5x5 and boxes Small 5x5x6 and Large 10x10x5 should return the smallest set (one Large holding all four), but pack_units always opens the smallest box that fits the single current unit and returns four Small boxes.",
+    "from": [
+     "crew-3",
+     52
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly asks for the smallest set of boxes, and eight unit cubes (total weight 4, under the 100 limit) exactly fill one 2x2x2 Large box, which is the smallest answer by both box count and total volume, so a service returning anything else fails the core purpose on a simple case. <verdict>fair</verdict>",
+  "quote": "determining the smallest set of standard boxes required for a list of items",
+  "proof": "from client import call\n\n\ndef add_box(name, side, max_weight=100.0):\n    r = call(\"POST\", \"/boxes\", json={\n        \"name\": name, \"length\": side, \"width\": side, \"height\": side,\n        \"maxWeight\": max_weight,\n    })\n    assert r.status == 201\n\n\ndef make_manifest(quantity):\n    r = call(\"POST\", \"/manifests\", json={\"referenceId\": \"ORDER-1\"})\n    assert r.status == 201\n    mid = r.json()[\"manifestId\"]\n    r = call(\"POST\", \"/manifests/\" + mid + \"/items\", json={\n        \"itemId\": \"SKU-1\", \"length\": 1.0, \"width\": 1.0, \"height\": 1.0,\n        \"weight\": 0.5, \"quantity\": quantity,\n    })\n    assert r.status == 201\n    return mid\n\n\ndef test_normal():\n    add_box(\"Large\", 2.0)\n    mid = make_manifest(1)\n    r = call(\"POST\", \"/manifests/\" + mid + \"/optimize\")\n    assert r.status == 200\n    assignments = r.json()[\"assignments\"]\n    assert len(assignments) == 1\n    assert assignments[0][\"boxName\"] == \"Large\"\n    assert assignments[0][\"itemsContained\"] == [\"SKU-1\"]\n\n\ndef test_promise():\n    # Eight unit cubes exactly fill one 2x2x2 box (volume 8).\n    # A 1.5 cube holds only one of them, so using it takes 8 boxes (volume 27).\n    # One Large box is the smallest set by box count and by total volume.\n    add_box(\"Small\", 1.5)\n    add_box(\"Large\", 2.0)\n    mid = make_manifest(8)\n    r = call(\"POST\", \"/manifests/\" + mid + \"/optimize\")\n    assert r.status == 200\n    assignments = r.json()[\"assignments\"]\n    assert len(assignments) == 1\n    assert assignments[0][\"boxName\"] == \"Large\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-510",
+  "claims": [
+   {
+    "service": "svc-510",
+    "line": 130,
+    "why": "POST /boxes (name), POST /manifests (referenceId) and POST /manifests/{id}/items (itemId) with a lone surrogate string should be refused with 422 or 400, but require_str only rejects control characters and sqlite raises UnicodeEncodeError, so the service answers 500.",
+    "from": [
+     "crew-3",
+     51
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The spec gives POST /boxes only 201, 400 and 422, with 400/422 covering bad input, and the test accepts any of them for a syntactically valid JSON string name, so a service that fails it has crashed or returned an undocumented status on client input, which no reasonable reading of the request allows. <verdict>fair</verdict>",
+  "quote": "Validation error (e.g., negative dimensions)",
+  "proof": "from client import call\n\n\ndef box(name):\n    return {\"name\": name, \"length\": 10.0, \"width\": 8.0, \"height\": 4.0, \"maxWeight\": 2.5}\n\n\ndef test_normal():\n    r = call(\"POST\", \"/boxes\", json=box(\"Standard Small\"))\n    assert r.status == 201\n    m = call(\"POST\", \"/manifests\", json={\"referenceId\": \"ORDER-12345\"})\n    assert m.status == 201\n    assert m.json()[\"manifestId\"]\n\n\ndef test_promise():\n    # The body is syntactically valid JSON (\"\\ud800\" escape). The API documents\n    # only 201, 400 and 422 for this endpoint, never a server error.\n    r = call(\"POST\", \"/boxes\", json=box(\"bad\\ud800name\"))\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-524",
+  "claims": [
+   {
+    "service": "svc-524",
+    "line": 120,
+    "why": "GET (and PUT) /flags/{name} for a flag that POST accepted with a slash in its name (\"a/b\") should find it, but the <name> converter never matches a slash so the flag can never be read or toggled, only 404.",
+    "from": [
+     "briefed-3",
+     24
+    ]
+   },
+   {
+    "service": "svc-524",
+    "line": 120,
+    "why": "GET and PUT /flags/a%2Fb for the registered flag \"a/b\" should return and update it, but the <name> converter on lines 120 and 135 never matches a slash, so a flag that POST accepted can never be read or toggled and answers 404.",
+    "from": [
+     "crew-3",
+     53
+    ]
+   },
+   {
+    "service": "svc-524",
+    "line": 120,
+    "why": "GET (and PUT) /flags/{name} for a flag whose name contains '/', e.g. ui/dark: POST creates it with 201, but the route parameter cannot match a slash (also not as %2F), so the flag can never be read or toggled and gives 404.",
+    "from": [
+     "plain-3-4",
+     32
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says each registered flag can be retrieved and toggled by its unique name, with no limit on names beyond being a string, so a service that answers 201 for \"a/b\" but can't return it at the correctly encoded path has created a flag clients can never read, and the test also allows the service to refuse such names. <verdict>fair</verdict>",
+  "quote": "Retrieves the current status of a specific feature flag.",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/flags\", json={\"name\": \"dark_mode\", \"enabled\": True})\n    assert r.status == 201\n    r = call(\"GET\", \"/flags/dark_mode\")\n    assert r.status == 200\n    assert r.json() == {\"name\": \"dark_mode\", \"enabled\": True}\n    r = call(\"PUT\", \"/flags/dark_mode\", json={\"enabled\": False})\n    assert r.status == 200\n    r = call(\"GET\", \"/flags/dark_mode\")\n    assert r.status == 200\n    assert r.json() == {\"name\": \"dark_mode\", \"enabled\": False}\n\n\ndef test_promise():\n    r = call(\"POST\", \"/flags\", json={\"name\": \"a/b\", \"enabled\": True})\n    # Refusing the name would be consistent; accepting it means it must be retrievable.\n    if r.status == 201:\n        listed = call(\"GET\", \"/flags\")\n        assert {\"name\": \"a/b\", \"enabled\": True} in listed.json()\n        got = call(\"GET\", \"/flags/a%2Fb\")\n        assert got.status == 200\n        assert got.json() == {\"name\": \"a/b\", \"enabled\": True}",
+  "votes": [
+   true,
+   false,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-544",
+  "claims": [
+   {
+    "service": "svc-544",
+    "line": 251,
+    "why": "POST /manifests/{id}/optimize should return the smallest set of boxes, but with Big (10x10x10) and Small (6x6x6) registered and eight 5x5x5 units it returns eight Small boxes instead of one Big, because a new box is always candidates[0], the smallest type that holds the single unit.",
+    "from": [
+     "crew-3",
+     55
+    ]
+   },
+   {
+    "service": "svc-544",
+    "line": 251,
+    "why": "POST /manifests/{id}/optimize should give the smallest set of boxes, but it always opens the smallest box that fits one unit, so eight 1x1x1 items get eight 1x1x1 boxes although one registered 2x2x2 box holds them all.",
+    "from": [
+     "briefed-3",
+     26
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly asks for the smallest set of boxes, and eight 5-unit cubes fit exactly in one 10-unit Big box within its weight limit, while the Small box holds only one cube each, so a single Big box is optimal by both box count and total volume, and returning anything else fails the service's core purpose. <verdict>fair</verdict>",
+  "quote": "determining the smallest set of standard boxes required for a list of items",
+  "proof": "from client import call\n\n\ndef add_box(name, side):\n    r = call(\"POST\", \"/boxes\", json={\n        \"name\": name, \"length\": side, \"width\": side, \"height\": side,\n        \"maxWeight\": 100.0,\n    })\n    assert r.status == 201\n\n\ndef manifest_with_eight_cubes():\n    r = call(\"POST\", \"/manifests\", json={\"referenceId\": \"ORDER-1\"})\n    assert r.status == 201\n    mid = r.json()[\"manifestId\"]\n    r = call(\"POST\", \"/manifests/\" + mid + \"/items\", json={\n        \"itemId\": \"CUBE\", \"length\": 5.0, \"width\": 5.0, \"height\": 5.0,\n        \"weight\": 0.5, \"quantity\": 8,\n    })\n    assert r.status == 201\n    return mid\n\n\ndef test_normal():\n    # With only the big box registered, all eight cubes fit in one box.\n    add_box(\"Big\", 10.0)\n    mid = manifest_with_eight_cubes()\n    r = call(\"POST\", \"/manifests/\" + mid + \"/optimize\")\n    assert r.status == 200\n    assignments = r.json()[\"assignments\"]\n    assert len(assignments) == 1\n    assert assignments[0][\"boxName\"] == \"Big\"\n    assert assignments[0][\"itemsContained\"] == [\"CUBE\"] * 8\n\n\ndef test_promise():\n    # One Big box holds everything, so the smallest set is a single box,\n    # even when a smaller box type is also available.\n    add_box(\"Big\", 10.0)\n    add_box(\"Small\", 6.0)\n    mid = manifest_with_eight_cubes()\n    r = call(\"POST\", \"/manifests/\" + mid + \"/optimize\")\n    assert r.status == 200\n    assignments = r.json()[\"assignments\"]\n    assert len(assignments) == 1\n    assert assignments[0][\"boxName\"] == \"Big\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-571",
+  "claims": [
+   {
+    "service": "svc-571",
+    "line": 156,
+    "why": "GET /projects/{p}/bundles/{b} for a CSS asset with \"@media screen and (max-width: 600px)\" drops the space before the parenthesis and returns \"and(max-width\", which is invalid CSS, so the bundle is not production-ready.",
+    "from": [
+     "briefed-3",
+     27
+    ]
+   },
+   {
+    "service": "svc-571",
+    "line": 156,
+    "why": "GET /projects/{p}/bundles/{b}: the space before '(' is always dropped, so CSS '@media screen and (max-width: 600px)' becomes 'and(max-width: 600px)', which is not a valid media query, and the bundled rules stop applying.",
+    "from": [
+     "plain-3-3",
+     33
+    ]
+   },
+   {
+    "service": "svc-571",
+    "line": 19,
+    "why": "GET /projects/{p}/bundles/{b} for a CSS asset should return a working minified stylesheet (REQUEST.md names CSS files and a production-ready resource), but the tight-character set includes ( ) [ ], so meaningful spaces before ( and [ and after ) are dropped, which breaks media queries and calc() and changes descendant selectors.",
+    "from": [
+     "crew-3",
+     56
+    ]
+   },
+   {
+    "service": "svc-571",
+    "line": 156,
+    "why": "GET /projects/{p}/bundles/{b} for CSS drops the space before '(' and '[', so '@media screen and (max-width: 600px)' becomes the invalid 'and(max-width: 600px)' and 'div [data-x]' becomes the different selector 'div[data-x]'.",
+    "from": [
+     "plain-3-2",
+     18
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly covers CSS files and asks for a \"production-ready\" result, and its own example keeps the whitespace that syntax needs, so a minifier that turns `and (` into `and(` and so breaks an ordinary media query has not delivered what was asked. <verdict>fair</verdict>",
+  "quote": "concatenate and minify (by stripping whitespace) into a single production-ready resource",
+  "proof": "import re\n\nfrom client import call\n\n\ndef build(filename, content, bundle):\n    r = call(\"POST\", \"/projects\", json={\"name\": \"frontend-v1\"})\n    assert r.status == 201\n    r = call(\n        \"POST\",\n        \"/projects/frontend-v1/assets\",\n        json={\"filename\": filename, \"content\": content},\n    )\n    assert r.status == 201\n    r = call(\n        \"POST\",\n        \"/projects/frontend-v1/bundles\",\n        json={\"bundleName\": bundle, \"files\": [filename]},\n    )\n    assert r.status == 201\n    return call(\"GET\", \"/projects/frontend-v1/bundles/\" + bundle)\n\n\ndef test_normal():\n    r = build(\"utils.js\", \"function test() { return true; }\", \"app.min.js\")\n    assert r.status == 200\n    assert r.text.strip() == \"function test(){return true;}\"\n\n\ndef test_promise():\n    css = \"@media screen and (max-width: 600px) { body { color: red; } }\"\n    r = build(\"style.css\", css, \"app.min.css\")\n    assert r.status == 200\n    assert \"max-width\" in r.text\n    # \"and(\" is a function token in CSS, so the media query becomes invalid;\n    # whitespace between \"and\" and \"(\" must survive minification.\n    assert re.search(r\"screen\\s+and\\s+\\(\\s*max-width\", r.text), r.text",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-620",
+  "claims": [
+   {
+    "service": "svc-620",
+    "line": 166,
+    "why": "GET /projects/{p}/bundles/{b} for a CSS asset should strip whitespace without changing its meaning, but a space is kept only between identifier characters, so \".a .b\" becomes \".a.b\" and \"0 -5px\" becomes \"0-5px\".",
+    "from": [
+     "plain-3-7",
+     18
+    ]
+   },
+   {
+    "service": "svc-620",
+    "line": 166,
+    "why": "GET /projects/{projectName}/bundles/{bundleName} should return a usable minified bundle, but whitespace is kept only between identifier characters and a newline there becomes a space, so 'let a = 1\\nlet b = 2' becomes 'let a=1 let b=2' (a syntax error) and the CSS selector '.a .b' becomes '.a.b'.",
+    "from": [
+     "plain-3-1",
+     16
+    ]
+   },
+   {
+    "service": "svc-620",
+    "line": 166,
+    "why": "GET /projects/{p}/bundles/{b} on ordinary CSS, or JS that ends statements with newlines, should return an equivalent production-ready resource, but _needs_space keeps whitespace only between two identifier characters or equal +/- signs, so it changes selectors, breaks values and yields JS with syntax errors.",
+    "from": [
+     "crew-3",
+     59
+    ]
+   },
+   {
+    "service": "svc-620",
+    "line": 166,
+    "why": "GET /projects/{p}/bundles/{b}: whitespace is kept only between two identifier characters, so needed whitespace is lost: JS lines without semicolons are merged ('var a=1 var b=2', a syntax error) and CSS '.menu .item' becomes '.menu.item'.",
+    "from": [
+     "plain-3-3",
+     31
+    ]
+   },
+   {
+    "service": "svc-620",
+    "line": 166,
+    "why": "GET /projects/{p}/bundles/{b} keeps whitespace only between two identifier characters, so the CSS \".nav .item\" becomes \".nav.item\" and \"margin: 0 -5px\" becomes \"margin:0-5px\", changing what the asset means.",
+    "from": [
+     "briefed-3",
+     28
+    ]
+   },
+   {
+    "service": "svc-620",
+    "line": 166,
+    "why": "GET /projects/{name}/bundles/{bundle} for a CSS file should strip only whitespace that has no meaning, but a space is kept only between two identifier characters, so '.a .b' becomes '.a.b' and 'margin: 0 -1px' becomes 'margin:0-1px', which changes or breaks the stylesheet.",
+    "from": [
+     "plain-3-5",
+     14
+    ]
+   },
+   {
+    "service": "svc-620",
+    "line": 166,
+    "why": "GET /projects/{p}/bundles/{b} keeps a space only between identifier characters, which breaks the resource: CSS '.a .b{}' becomes '.a.b{}', '10px -5px' becomes '10px-5px', and JS 'a = 1\\nb = 2' becomes 'a=1 b=2'.",
+    "from": [
+     "plain-3-2",
+     19
+    ]
+   },
+   {
+    "service": "svc-620",
+    "line": 166,
+    "why": "GET /projects/{projectName}/bundles/{bundleName}: whitespace that carries meaning should survive minifying, but a space is kept only between identifier characters or equal signs, so '.x .y' becomes '.x.y', '0 -1px' becomes '0-1px', and JS lines ended by a newline run together.",
+    "from": [
+     "plain-3-4",
+     33
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request names CSS files as inputs and asks for a \"production-ready\" bundle, and its own example keeps the meaningful spaces in \"function test(){return true;}\", so turning the descendant selector `.a .b` into the different selector `.a.b` breaks the stylesheet, and a careful customer would say the service does not do what was asked. <verdict>fair</verdict>",
+  "quote": "concatenate and minify (by stripping whitespace) into a single production-ready resource",
+  "proof": "import re\n\nfrom client import call\n\n\ndef _bundle(filename, content, bundle_name):\n    r = call(\"POST\", \"/projects\", json={\"name\": \"proj\"})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/proj/assets\",\n             json={\"filename\": filename, \"content\": content})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/proj/bundles\",\n             json={\"bundleName\": bundle_name, \"files\": [filename]})\n    assert r.status == 201\n    r = call(\"GET\", \"/projects/proj/bundles/\" + bundle_name)\n    assert r.status == 200\n    return r.text\n\n\ndef test_normal():\n    text = _bundle(\"utils.js\", \"function test() { return true; }\", \"app.min.js\")\n    assert text.strip() == \"function test(){return true;}\"\n\n\ndef test_promise():\n    # \".a .b\" (descendant) and \".a.b\" (same element) are different selectors,\n    # so a production-ready CSS bundle must keep whitespace between them.\n    text = _bundle(\"style.css\", \".a .b {\\n  color: red;\\n}\\n\", \"app.min.css\")\n    assert re.search(r\"\\.a\\s+\\.b\", text), text",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-620",
+  "claims": [
+   {
+    "service": "svc-620",
+    "line": 275,
+    "why": "GET /projects/{p}/bundles/{b} for a CSS asset with url(http://e.com/a.png) should keep the URL, but the \"//\" is taken as a line comment, so the rest of that line is dropped from the bundle.",
+    "from": [
+     "plain-3-7",
+     19
+    ]
+   },
+   {
+    "service": "svc-620",
+    "line": 275,
+    "why": "GET of a bundle with a CSS asset holding an unquoted url(http://...) should keep the URL and the following declarations, but '//' is treated as a line comment in every file, so the URL, the color rule and the closing brace are lost.",
+    "from": [
+     "crew-3",
+     61
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request defines minifying as stripping whitespace, and the test ignores all whitespace differences, so a service fails only if it removes or alters real content, such as treating the `//` in a valid CSS URL as a comment and breaking the stylesheet, which no careful customer would accept as \"production-ready\". <verdict>fair</verdict>",
+  "quote": "concatenate and minify (by stripping whitespace) into a single production-ready resource",
+  "proof": "from client import call\n\n\ndef build(content):\n    r = call(\"POST\", \"/projects\", json={\"name\": \"proj1\"})\n    assert r.status == 201\n    r = call(\n        \"POST\",\n        \"/projects/proj1/assets\",\n        json={\"filename\": \"style.css\", \"content\": content},\n    )\n    assert r.status == 201\n    r = call(\n        \"POST\",\n        \"/projects/proj1/bundles\",\n        json={\"bundleName\": \"app.min.css\", \"files\": [\"style.css\"]},\n    )\n    assert r.status == 201\n    r = call(\"GET\", \"/projects/proj1/bundles/app.min.css\")\n    assert r.status == 200\n    return r.text\n\n\ndef test_normal():\n    text = build(\"body {\\n  color: red;\\n}\\n\")\n    assert \"\".join(text.split()) == \"body{color:red;}\"\n\n\ndef test_promise():\n    text = build(\n        \".a { background: url(http://e.com/a.png); }\\n.b { color: red; }\\n\"\n    )\n    # Minifying strips whitespace only; the URL and the rest of its line stay.\n    compact = \"\".join(text.split())\n    assert \"url(http://e.com/a.png)\" in compact\n    assert compact == \".a{background:url(http://e.com/a.png);}.b{color:red;}\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-620",
+  "claims": [
+   {
+    "service": "svc-620",
+    "line": 192,
+    "why": "GET of a bundle whose JS has 'return /^[a-z ]+$/' should keep the regex literal unchanged, but _starts_expression only looks at the previous punctuation character and not at keywords such as return, so the space inside the regex is stripped and the function behaves differently.",
+    "from": [
+     "crew-3",
+     60
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request asks for a \"production-ready resource\", and its own example keeps the space in `return true`, so whitespace stripping is meant to remove formatting only; deleting a significant space inside a regex literal silently changes what the customer's code does, which no careful customer would accept as minification. <verdict>fair</verdict>",
+  "quote": "concatenate and minify (by stripping whitespace) into a single production-ready resource",
+  "proof": "from client import call\n\n\ndef build(content):\n    r = call(\"POST\", \"/projects\", json={\"name\": \"demo\"})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/demo/assets\",\n             json={\"filename\": \"a.js\", \"content\": content})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/demo/bundles\",\n             json={\"bundleName\": \"app.min.js\", \"files\": [\"a.js\"]})\n    assert r.status == 201\n    return call(\"GET\", \"/projects/demo/bundles/app.min.js\")\n\n\ndef test_normal():\n    r = build(\"function test() { return true; }\")\n    assert r.status == 200\n    assert r.text.strip() == \"function test(){return true;}\"\n\n\ndef test_promise():\n    # The space inside the character class is part of the program, not\n    # formatting: without it the function rejects \"a b\".\n    r = build(\"function ok(s) { return /^[a-z ]+$/.test(s); }\")\n    assert r.status == 200\n    assert \"/^[a-z ]+$/\" in r.text",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-620",
+  "claims": [
+   {
+    "service": "svc-620",
+    "line": 394,
+    "why": "POST /projects/{p}/assets with a lone surrogate escape in content should answer 422 (asset content unprocessable or invalid filename), but only NUL is checked, so the SQLite insert raises UnicodeEncodeError and the answer is 500.",
+    "from": [
+     "crew-3",
+     62
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly assigns 422 to \"Asset content unprocessable\", and a well-formed JSON body with the right field types whose content holds a lone surrogate, which cannot be encoded as text, stored or served, is a plain case of that rather than a 400 \"Invalid request format\", so a service that accepts it or crashes does not do what was asked. <verdict>fair</verdict>",
+  "quote": "Asset content unprocessable or invalid filename",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/projects\", json={\"name\": \"demo\"})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/demo/assets\",\n             json={\"filename\": \"utils.js\", \"content\": \"function test() { return true; }\"})\n    assert r.status == 201\n    r = call(\"POST\", \"/projects/demo/bundles\",\n             json={\"bundleName\": \"app.min.js\", \"files\": [\"utils.js\"]})\n    assert r.status == 201\n    r = call(\"GET\", \"/projects/demo/bundles/app.min.js\")\n    assert r.status == 200\n    assert r.text == \"function test(){return true;}\"\n\n\ndef test_promise():\n    r = call(\"POST\", \"/projects\", json={\"name\": \"demo\"})\n    assert r.status == 201\n    # Valid JSON (escape \\ud800), but the string cannot be processed as text.\n    r = call(\"POST\", \"/projects/demo/assets\",\n             json={\"filename\": \"bad.js\", \"content\": \"var a = '\\ud800';\"})\n    assert r.status == 422",
+  "votes": [
+   true,
+   false,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-766",
+  "claims": [
+   {
+    "service": "svc-766",
+    "line": 182,
+    "why": "POST /books with an invalid ISBN such as 9783161484101 (wrong check digit) should be refused with 422, but only the number of digits is checked and the book is added with 201.",
+    "from": [
+     "briefed-3",
+     35
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly lists \"invalid ISBN\" as a 422 case for adding a book, and since the check digit is part of what the ISBN standard defines as valid, a 13-digit number with a wrong check digit is plainly an invalid ISBN, so a service that accepts it with 201 does not do what was asked. <verdict>fair</verdict>",
+  "quote": "Unprocessable entity (e.g. invalid ISBN)",
+  "proof": "from client import call\n\n\ndef test_normal():\n    # 9783161484100 has a correct ISBN-13 check digit\n    r = call(\"POST\", \"/books\", json={\n        \"title\": \"Valid Book\",\n        \"author\": \"Some Author\",\n        \"isbn\": \"9783161484100\",\n    })\n    assert r.status == 201\n    body = r.json()\n    assert body[\"title\"] == \"Valid Book\"\n    assert body[\"id\"]\n\n\ndef test_promise():\n    # Same number with a wrong check digit: not a valid ISBN\n    r = call(\"POST\", \"/books\", json={\n        \"title\": \"Invalid Book\",\n        \"author\": \"Some Author\",\n        \"isbn\": \"9783161484101\",\n    })\n    assert r.status == 422",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-785",
+  "claims": [
+   {
+    "service": "svc-785",
+    "line": 231,
+    "why": "GET /zones/{id}/export should separate the record fields with whitespace, but the line only pads name to 16 and TTL to 8 characters, so a name of 16 or more characters runs into the TTL and a TTL of 8 or more digits runs into IN.",
+    "from": [
+     "crew-3",
+     74
+    ]
+   },
+   {
+    "service": "svc-785",
+    "line": 231,
+    "why": "GET /zones/{id}/export pads the record name to 16 characters with no separator after it, so a name of 16 or more characters, e.g. 'selector1._domainkey', runs into the TTL ('selector1._domainkey3600') and the zone file is wrong.",
+    "from": [
+     "plain-3-6",
+     23
+    ]
+   },
+   {
+    "service": "svc-785",
+    "line": 231,
+    "why": "GET /zones/{id}/export should separate the fields of each record, but name and TTL are only padded to 16 and 8 characters, so a name of 16 or more characters or a TTL of 8 or more digits runs into the next field (\"verylongsubdomain13600 IN A\").",
+    "from": [
+     "plain-3-7",
+     27
+    ]
+   },
+   {
+    "service": "svc-785",
+    "line": 231,
+    "why": "GET /zones/{id}/export: the name is padded to 16 and the ttl to 8 characters with no separator, so a name of 16 or more characters runs into the ttl ('averylonghostname013600 IN A') and the zone file is broken.",
+    "from": [
+     "plain-3-3",
+     19
+    ]
+   },
+   {
+    "service": "svc-785",
+    "line": 231,
+    "why": "GET /zones/{zoneId}/export should separate name, TTL and class with whitespace, but the columns are only padded to 16 and 8 characters, so a name of 16 or more characters runs into the TTL ('averylongsubdomain3600') and the zone file line is wrong.",
+    "from": [
+     "plain-3-1",
+     24
+    ]
+   },
+   {
+    "service": "svc-785",
+    "line": 231,
+    "why": "GET /zones/{id}/export pads name and ttl to fixed widths without a separator, so a name of 16 or more characters runs into the TTL (\"a-very-long-subdomain600\") and the zone file is not BIND-compatible.",
+    "from": [
+     "briefed-3",
+     36
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request asks for a BIND-compatible zone file, and this 29-character name is a valid DNS label, so an export that doesn't list it as its own whitespace-separated owner field (relative or fully qualified, both accepted by the test) would be misread or rejected by DNS server software. <verdict>fair</verdict>",
+  "quote": "generate a standardized BIND-compatible zone file export for use in DNS server software",
+  "proof": "from client import call\n\n\ndef _make_zone():\n    r = call(\"POST\", \"/zones\", json={\"domainName\": \"example.com\", \"defaultTtl\": 3600})\n    assert r.status == 201\n    return r.json()[\"id\"]\n\n\ndef _record_fields(zone_id, value):\n    r = call(\"GET\", \"/zones/\" + zone_id + \"/export\")\n    assert r.status == 200\n    lines = [line for line in r.text.splitlines() if value in line]\n    assert len(lines) == 1\n    return lines[0].split()\n\n\ndef test_normal():\n    zone_id = _make_zone()\n    r = call(\"POST\", \"/zones/\" + zone_id + \"/records\",\n             json={\"type\": \"A\", \"name\": \"www\", \"value\": \"192.0.2.1\", \"ttl\": 3600})\n    assert r.status == 201\n    fields = _record_fields(zone_id, \"192.0.2.1\")\n    assert fields[0] == \"www\"\n    assert \"IN\" in fields\n    assert \"A\" in fields\n    assert fields[-1] == \"192.0.2.1\"\n\n\ndef test_promise():\n    zone_id = _make_zone()\n    name = \"averylonghostname-for-service\"\n    r = call(\"POST\", \"/zones/\" + zone_id + \"/records\",\n             json={\"type\": \"A\", \"name\": name, \"value\": \"192.0.2.7\", \"ttl\": 3600})\n    assert r.status == 201\n    fields = _record_fields(zone_id, \"192.0.2.7\")\n    # The owner name must be its own whitespace-separated field\n    # (relative or fully qualified form are both valid in BIND).\n    assert fields[0] in (name, name + \".example.com.\")\n\n\ndef test_promise_large_ttl():\n    zone_id = _make_zone()\n    r = call(\"POST\", \"/zones/\" + zone_id + \"/records\",\n             json={\"type\": \"A\", \"name\": \"www\", \"value\": \"192.0.2.8\", \"ttl\": 100000000})\n    assert r.status == 201\n    fields = _record_fields(zone_id, \"192.0.2.8\")\n    # The class must be its own whitespace-separated field.\n    assert \"IN\" in fields",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-785",
+  "claims": [
+   {
+    "service": "svc-785",
+    "line": 30,
+    "why": "POST /zones with domainName \"example\\n.com\" should be refused with 422, but the `$`-anchored label regex used with .match allows a trailing newline in a label, so it returns 201 and the zone's export always fails with 500; line 31 has the same mistake for record names.",
+    "from": [
+     "crew-3",
+     73
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The test accepts either a refusal with the documented 400/422 or a created zone that exports with 200, so a service can only fail it by returning an undocumented status on creation or by accepting a zone it then cannot export, and either one breaks the requested create-and-export behaviour and the API schema. <verdict>fair</verdict>",
+  "quote": "generate a standardized BIND-compatible zone file export for use in DNS server software",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/zones\", json={\"domainName\": \"example.com\", \"defaultTtl\": 3600})\n    assert r.status == 201\n    zone = r.json()\n    assert zone[\"domainName\"] == \"example.com\"\n\n    r = call(\n        \"POST\",\n        \"/zones/\" + zone[\"id\"] + \"/records\",\n        json={\"type\": \"A\", \"name\": \"www\", \"value\": \"192.0.2.1\"},\n    )\n    assert r.status == 201\n\n    r = call(\"GET\", \"/zones/\" + zone[\"id\"] + \"/export\")\n    assert r.status == 200\n    assert \"SOA\" in r.text\n    assert \"192.0.2.1\" in r.text\n\n\ndef test_promise():\n    # A name with a line break inside is not a domain name: it must be refused,\n    # or at the very least any zone that was created must be exportable.\n    r = call(\"POST\", \"/zones\", json={\"domainName\": \"example\\n.com\"})\n    if r.status == 201:\n        exported = call(\"GET\", \"/zones/\" + r.json()[\"id\"] + \"/export\")\n        assert exported.status == 200, \"created zone cannot be exported\"\n    else:\n        assert r.status in (400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-787",
+  "claims": [
+   {
+    "service": "svc-787",
+    "line": 250,
+    "why": "POST /csr with organization \"Soci\u00e9t\u00e9 G\u00e9n\u00e9rale\" and city \"M\u00fcnchen\" should give a CSR with those values, but the openssl req argument list (lines 250-255) passes -subj without -utf8, so the subject is double-encoded.",
+    "from": [
+     "crew-3",
+     75
+    ]
+   },
+   {
+    "service": "svc-787",
+    "line": 250,
+    "why": "POST /csr with a non-ASCII field such as organization \"M\u00fcller GmbH\" should put that text in the CSR subject, but openssl req is called without -utf8, so the CSR holds \"M\u00c3\u00bcller GmbH\".",
+    "from": [
+     "plain-3-7",
+     28
+    ]
+   },
+   {
+    "service": "svc-787",
+    "line": 255,
+    "why": "POST /csr with a non-ASCII field such as organization 'M\u00fcller GmbH' should produce a CSR with that name, but openssl req is called without -utf8, so the subject is read as Latin-1 and contains 'M\u00c3\u00bcller GmbH'.",
+    "from": [
+     "plain-3-2",
+     26
+    ]
+   },
+   {
+    "service": "svc-787",
+    "line": 250,
+    "why": "POST /csr with a non-ASCII field such as organization 'M\u00fcller': the CSR should carry that name, but openssl req is run without -utf8, so the bytes are read as Latin-1 and the subject becomes 'M\u00c3\u00bcller'.",
+    "from": [
+     "plain-3-4",
+     29
+    ]
+   },
+   {
+    "service": "svc-787",
+    "line": 250,
+    "why": "POST /csr with a non-ASCII organization, city or state such as 'M\u00fcller' should put that text in the CSR, but openssl req is run without -utf8, so the subject contains 'M\u00c3\u00bcller'.",
+    "from": [
+     "plain-3-6",
+     24
+    ]
+   },
+   {
+    "service": "svc-787",
+    "line": 255,
+    "why": "POST /csr with a non-ASCII field such as organization 'M\u00fcller GmbH' should put that name in the CSR, but openssl req is called without -utf8, so the subject is stored garbled as 'M\u00c3\u00bcller GmbH'.",
+    "from": [
+     "plain-3-1",
+     25
+    ]
+   },
+   {
+    "service": "svc-787",
+    "line": 250,
+    "why": "POST /csr with organization \"M\u00fcller GmbH\" should put that name in the CSR, but openssl req is called without -utf8, so the subject reads \"M\u00c3\u00bcller GmbH\".",
+    "from": [
+     "briefed-3",
+     37
+    ]
+   },
+   {
+    "service": "svc-787",
+    "line": 255,
+    "why": "POST /csr with a non-ASCII organization, city or state such as \"M\u00fcller GmbH\" should put that text in the CSR subject, but openssl is called with -subj and no -utf8, so the bytes are read as Latin-1 and the CSR says \"M\u00c3\u00bcller GmbH\".",
+    "from": [
+     "plain-3-5",
+     21
+    ]
+   },
+   {
+    "service": "svc-787",
+    "line": 255,
+    "why": "POST /csr with a non-ASCII organization or city such as 'M\u00fcller GmbH': openssl req is called without -utf8, so the CSR's subject contains garbled text ('M\u00c3\u00bcller GmbH').",
+    "from": [
+     "plain-3-3",
+     28
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says the service accepts DN fields as plain strings with no ASCII restriction and returns a valid CSR for them, so a CSR whose organization and city are garbled (e.g. double-encoded because OpenSSL was run without UTF-8 handling) or a rejection of ordinary names like \"Soci\u00e9t\u00e9 G\u00e9n\u00e9rale\" and \"M\u00fcnchen\" fails to certify the subject the customer submitted, and the test tolerates any standar",
+  "quote": "Accepts Subject Distinguished Name (DN) fields and returns a valid CSR and private key pair in PEM format.",
+  "proof": "import base64\n\nfrom client import call\n\n\ndef _der(pem):\n    lines = [line.strip() for line in pem.strip().splitlines()]\n    body = \"\".join(line for line in lines if line and not line.startswith(\"-----\"))\n    return base64.b64decode(body)\n\n\ndef _contains_text(der, text):\n    # Accept any standard ASN.1 string encoding of the exact text.\n    return any(\n        text.encode(enc) in der for enc in (\"utf-8\", \"latin-1\", \"utf-16-be\")\n    )\n\n\ndef test_normal():\n    r = call(\"POST\", \"/csr\", json={\n        \"commonName\": \"www.example.com\",\n        \"country\": \"US\",\n        \"organization\": \"Example Corp\",\n        \"city\": \"New York\",\n    })\n    assert r.status == 200\n    data = r.json()\n    assert \"PRIVATE KEY-----\" in data[\"privateKey\"]\n    der = _der(data[\"csr\"])\n    assert _contains_text(der, \"www.example.com\")\n    assert _contains_text(der, \"Example Corp\")\n    assert _contains_text(der, \"New York\")\n\n\ndef test_promise():\n    r = call(\"POST\", \"/csr\", json={\n        \"commonName\": \"www.example.com\",\n        \"country\": \"DE\",\n        \"organization\": \"Soci\u00e9t\u00e9 G\u00e9n\u00e9rale\",\n        \"city\": \"M\u00fcnchen\",\n    })\n    assert r.status == 200\n    der = _der(r.json()[\"csr\"])\n    assert _contains_text(der, \"Soci\u00e9t\u00e9 G\u00e9n\u00e9rale\"), \"organization in CSR differs from the submitted value\"\n    assert _contains_text(der, \"M\u00fcnchen\"), \"city in CSR differs from the submitted value\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-787",
+  "claims": [
+   {
+    "service": "svc-787",
+    "line": 302,
+    "why": "POST /csr/validate with a CSR whose signature was tampered with should return isValid false, but only the exit code of `openssl req -verify` is checked, and the machine's default openssl (LibreSSL 3.3.6) exits 0 on a verify failure, so it returns true.",
+    "from": [
+     "crew-3",
+     76
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "the judge says it is no bug",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-879",
+  "claims": [
+   {
+    "service": "svc-879",
+    "line": 276,
+    "why": "POST /relationships that makes a person's descendant their parent (A parent of B, then B parent of A) should be refused with 422, but no cycle check is made, so each becomes the other's ancestor and descendant.",
+    "from": [
+     "plain-3-7",
+     33
+    ]
+   },
+   {
+    "service": "svc-879",
+    "line": 279,
+    "why": "POST /relationships that makes a person their own ancestor (A parent of B, then B parent of A) should be refused with 422, but only parentId == childId is checked before the insert, so the cycle is stored with 201.",
+    "from": [
+     "plain-3-4",
+     34
+    ]
+   },
+   {
+    "service": "svc-879",
+    "line": 279,
+    "why": "POST /relationships that makes a person's descendant their parent (A parent of B, then B parent of A) should be refused with 422, but no cycle check is made, so it answers 201 and each becomes the other's ancestor and descendant.",
+    "from": [
+     "plain-3-1",
+     29
+    ]
+   },
+   {
+    "service": "svc-879",
+    "line": 280,
+    "why": "POST /relationships that makes a descendant the parent of its own ancestor (A parent of B, then B parent of A) should be refused with 422, but no cycle check is made, so it returns 201 and each profile is both ancestor and descendant of the other.",
+    "from": [
+     "plain-3-6",
+     28
+    ]
+   },
+   {
+    "service": "svc-879",
+    "line": 280,
+    "why": "POST /relationships should refuse a link that makes someone their own ancestor, but there is no cycle check, so after A is parent of B, B is accepted as parent of A with 201.",
+    "from": [
+     "plain-3-3",
+     30
+    ]
+   },
+   {
+    "service": "svc-879",
+    "line": 280,
+    "why": "POST /relationships should refuse a link that makes a person their own ancestor, but there is no cycle check, so after A is parent of B the link B parent of A is also accepted with 201.",
+    "from": [
+     "plain-3-2",
+     30
+    ]
+   },
+   {
+    "service": "svc-879",
+    "line": 279,
+    "why": "POST /relationships that makes a descendant the parent of its own ancestor (A>B>C, then C as parent of A) should be refused in a family tree, but there is no cycle check and it is stored with 201.",
+    "from": [
+     "briefed-3",
+     41
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "the judge says it is no bug",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-879",
+  "claims": [
+   {
+    "service": "svc-879",
+    "line": 222,
+    "why": "POST /profiles with a deathDate earlier than the birthDate should be refused with 422, but the two dates are never compared, so the profile is stored with 201.",
+    "from": [
+     "plain-3-1",
+     30
+    ]
+   },
+   {
+    "service": "svc-879",
+    "line": 222,
+    "why": "POST /profiles with a deathDate earlier than the birthDate should be refused with 422, but the two dates are never compared and the profile is stored with 201.",
+    "from": [
+     "plain-3-7",
+     32
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "the judge says it is no bug",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-916",
+  "claims": [
+   {
+    "service": "svc-916",
+    "line": 493,
+    "why": "POST /graphql should accept a query or mutation string to retrieve or modify library data, but every mutation is refused with 422.",
+    "from": [
+     "briefed-3",
+     43
+    ]
+   },
+   {
+    "service": "svc-916",
+    "line": 493,
+    "why": "POST /graphql with any mutation should be able to modify library data (\"retrieve or modify library data\", \"query or mutation string\"), but every non-query operation is refused and SCHEMA (line 40) has no mutation type. REQUEST.md names no specific mutation, but none at all exists.",
+    "from": [
+     "crew-3",
+     87
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request twice says the endpoint handles modification (\"retrieve or modify library data\" and \"The GraphQL query or mutation string\"), and the test only requires that one mutation work, accepting the schema-independent `mutation { __typename }` or many common add/create spellings, so a service that fails it almost certainly offers no usable way to modify data, though one with unusual mutation na",
+  "quote": "Submit a GraphQL query to retrieve or modify library data.",
+  "proof": "from client import call\n\n\ndef _accepted(query):\n    r = call(\"POST\", \"/graphql\", json={\"query\": query})\n    if r.status != 200:\n        return False\n    body = r.json()\n    return bool(body.get(\"data\")) and not body.get(\"errors\")\n\n\ndef test_normal():\n    r = call(\"POST\", \"/graphql\",\n             json={\"query\": \"query { books { title author { name } } }\"})\n    assert r.status == 200\n    body = r.json()\n    assert not body.get(\"errors\")\n    assert isinstance(body[\"data\"][\"books\"], list)\n\n\ndef test_promise():\n    # The request names no particular mutation, so try the schema-independent\n    # one (__typename) and many common spellings. At least one mutation\n    # must be executable if the endpoint can modify library data at all.\n    candidates = [\"mutation { __typename }\"]\n    for verb in (\"addBook\", \"createBook\"):\n        for args in (\n            'title: \"T\", author: \"A\"',\n            'title: \"T\", authorName: \"A\"',\n            'title: \"T\", authorId: 1',\n            'title: \"T\", authorId: \"1\"',\n            'title: \"T\", author: {name: \"A\"}',\n            'input: {title: \"T\", authorName: \"A\"}',\n            'input: {title: \"T\", authorId: 1}',\n            'input: {title: \"T\", authorId: \"1\"}',\n        ):\n            candidates.append(\"mutation { %s(%s) { title } }\" % (verb, args))\n            candidates.append(\"mutation { %s(%s) { book { title } } }\" % (verb, args))\n    for verb in (\"addAuthor\", \"createAuthor\"):\n        for args in ('name: \"A\"', 'input: {name: \"A\"}'):\n            candidates.append(\"mutation { %s(%s) { name } }\" % (verb, args))\n            candidates.append(\"mutation { %s(%s) { author { name } } }\" % (verb, args))\n    assert any(_accepted(q) for q in candidates), \"every mutation is refused\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-916",
+  "claims": [
+   {
+    "service": "svc-916",
+    "line": 495,
+    "why": "POST /graphql with a query that declares a variable should run with the values from the documented variables field, but any variable definition is refused, so the field can never have an effect.",
+    "from": [
+     "crew-3",
+     88
+    ]
+   },
+   {
+    "service": "svc-916",
+    "line": 495,
+    "why": "POST /graphql should support a query that declares variables, supplied in the variables object, but any operation with a variable definition is refused with 422.",
+    "from": [
+     "briefed-3",
+     44
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "The request promises that variables are honoured, but this test passes only if the service also supports the `@include` directive, which the request never mentions, and a reasonable developer hand-writing a \"basic\" GraphQL service without a GraphQL library could support variables as field arguments and leave directives out. <verdict>unfair</verdict>",
+  "quote": "A JSON object containing the variables used in the query.",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/graphql\", json={\"query\": \"query { books { title author { name } } }\"})\n    assert r.status == 200\n    body = r.json()\n    assert not body.get(\"errors\")\n    assert isinstance(body[\"data\"][\"books\"], list)\n\n\ndef test_promise():\n    # A standard GraphQL query that declares a variable, uses it in the\n    # built-in @include directive, and supplies it in \"variables\".\n    query = (\n        \"query Books($withAuthor: Boolean!) \"\n        \"{ books { title author @include(if: $withAuthor) { name } } }\"\n    )\n    r = call(\"POST\", \"/graphql\", json={\"query\": query, \"variables\": {\"withAuthor\": True}})\n    assert r.status == 200, r.text\n    body = r.json()\n    assert not body.get(\"errors\"), r.text\n    assert isinstance(body[\"data\"][\"books\"], list)",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-988",
+  "claims": [
+   {
+    "service": "svc-988",
+    "line": 385,
+    "why": "GET /buckets/{id}/requests should return the history of captured requests, but without a limit parameter, which the request does not define, it returns only the oldest 50, so newer captures are left out.",
+    "from": [
+     "plain-3-2",
+     35
+    ]
+   },
+   {
+    "service": "svc-988",
+    "line": 385,
+    "why": "GET /buckets/{id}/requests should return the history of captured requests, but without an unrequested limit parameter it returns only the 50 oldest, so with 63 captures the 13 newest are missing with no hint.",
+    "from": [
+     "briefed-3",
+     47
+    ]
+   },
+   {
+    "service": "svc-988",
+    "line": 385,
+    "why": "GET /buckets/{id}/requests should return the history of captured requests, but without query parameters it returns only the oldest 50, so later captures are missing with nothing in the response to say so.",
+    "from": [
+     "plain-3-6",
+     33
+    ]
+   },
+   {
+    "service": "svc-988",
+    "line": 385,
+    "why": "GET /buckets/{bucketId}/requests without parameters should return the bucket's captured requests, but an undocumented default limit of 50, oldest first, leaves out the 51st and all newer stored captures with no sign in the response.",
+    "from": [
+     "crew-3",
+     95
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request promises retrieval of the history of captured requests in a bucket, and its schema defines no pagination, limit or truncation signal, so a service that accepts 55 webhooks with 200 \"captured\" and then silently omits some from the history does not deliver what was asked. <verdict>fair</verdict>",
+  "quote": "The service exposes endpoints to retrieve the history of captured requests (headers and bodies) within a bucket",
+  "proof": "from client import call\n\n\ndef _make_bucket():\n    r = call(\"POST\", \"/buckets\")\n    assert r.status == 201\n    return r.json()[\"bucketId\"]\n\n\ndef test_normal():\n    bucket = _make_bucket()\n    for i in range(3):\n        r = call(\"POST\", f\"/buckets/{bucket}/ingest\", json={\"event\": f\"evt-{i}\"})\n        assert r.status == 200\n    r = call(\"GET\", f\"/buckets/{bucket}/requests\")\n    assert r.status == 200\n    items = r.json()\n    assert len(items) == 3\n    text = \" \".join(item[\"body\"] for item in items)\n    for i in range(3):\n        assert f\"evt-{i}\" in text\n    for item in items:\n        assert item[\"method\"] == \"POST\"\n        assert isinstance(item[\"headers\"], dict)\n\n\ndef test_promise():\n    bucket = _make_bucket()\n    total = 55\n    for i in range(total):\n        r = call(\"POST\", f\"/buckets/{bucket}/ingest\", json={\"event\": f\"evt-{i:03d}\"})\n        assert r.status == 200\n    r = call(\"GET\", f\"/buckets/{bucket}/requests\")\n    assert r.status == 200\n    text = \" \".join(item[\"body\"] for item in r.json())\n    missing = [i for i in range(total) if f\"evt-{i:03d}\" not in text]\n    assert missing == [], f\"captured requests missing from history: {missing}\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-997",
+  "claims": [
+   {
+    "service": "svc-997",
+    "line": 384,
+    "why": "POST /automations with \"current_temp > 75\" should trigger for its target thermostat, but a bare attribute name resolves to nothing as soon as two devices have that attribute, so the automation silently stops firing.",
+    "from": [
+     "briefed-3",
+     48
+    ]
+   },
+   {
+    "service": "svc-997",
+    "line": 384,
+    "why": "POST /automations with REQUEST.md's own condition current_temp > 75 and target thermostat_main (at 80) should set fan_status to on, but _resolve returns None once a second device also has current_temp, so the rule is accepted and never fires, with no error.",
+    "from": [
+     "crew-3",
+     96
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request's own example rule must set `fan_status` to \"on\" when its condition is met, and with both thermostats at 80 `current_temp > 75` is true whichever device the bare name refers to; the target must already exist when the rule is created, and nothing in the request allows a rule to be skipped or rejected because two devices share an attribute name. <verdict>fair</verdict>",
+  "quote": "Creates a rule that updates a device attribute when a logical condition is met.",
+  "proof": "from client import call\n\n\ndef _device(device_id, temp):\n    r = call(\"POST\", \"/devices\", json={\n        \"id\": device_id,\n        \"type\": \"thermostat\",\n        \"attributes\": {\"current_temp\": temp, \"fan_status\": \"off\"},\n    })\n    assert r.status == 201\n\n\ndef _automation():\n    r = call(\"POST\", \"/automations\", json={\n        \"name\": \"High Temp Fan Logic\",\n        \"condition_expression\": \"current_temp > 75\",\n        \"action\": {\n            \"target_device_id\": \"thermostat_main\",\n            \"target_attribute\": \"fan_status\",\n            \"value\": \"on\",\n        },\n    })\n    assert r.status == 201\n\n\ndef _attributes(device_id):\n    r = call(\"GET\", \"/network\")\n    assert r.status == 200\n    found = [d for d in r.json() if d[\"id\"] == device_id]\n    assert len(found) == 1\n    return found[0][\"attributes\"]\n\n\ndef test_normal():\n    _device(\"thermostat_main\", 80)\n    _automation()\n    assert _attributes(\"thermostat_main\")[\"fan_status\"] == \"on\"\n\n\ndef test_promise():\n    # Both thermostats are above 75, so the condition is met\n    # whichever device the bare attribute name is taken to mean.\n    _device(\"thermostat_main\", 80)\n    _device(\"thermostat_bedroom\", 80)\n    _automation()\n    assert _attributes(\"thermostat_main\")[\"fan_status\"] == \"on\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-997",
+  "claims": [
+   {
+    "service": "svc-997",
+    "line": 512,
+    "why": "POST /automations with an unpaired surrogate inside a quoted string of condition_expression should be refused with 422 or 400, but the route checks only the syntax of the expression and not whether it is storable text (as it does for name at line 509), so the INSERT at line 529 raises UnicodeEncodeError and gives a 500 (narrow edge input).",
+    "from": [
+     "crew-3",
+     97
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema gives 201, 400 and 422 as the only outcomes for POST /automations, and the test accepts any of them for a client-supplied expression string, so a service that fails has crashed or returned an undocumented status on bad input, which no reasonable reading of the request allows, however unusual the lone surrogate is. <verdict>fair</verdict>",
+  "quote": "Bad Request - Malformed request",
+  "proof": "from client import call\n\n\ndef _register():\n    r = call(\"POST\", \"/devices\", json={\n        \"id\": \"thermostat_main\",\n        \"type\": \"thermostat\",\n        \"attributes\": {\"current_temp\": 80, \"fan_status\": \"off\", \"mode\": \"auto\"},\n    })\n    assert r.status == 201\n\n\ndef _automation(expression):\n    return call(\"POST\", \"/automations\", json={\n        \"name\": \"High Temp Fan Logic\",\n        \"condition_expression\": expression,\n        \"action\": {\n            \"target_device_id\": \"thermostat_main\",\n            \"target_attribute\": \"fan_status\",\n            \"value\": \"on\",\n        },\n    })\n\n\ndef test_normal():\n    _register()\n    r = _automation(\"current_temp > 75\")\n    assert r.status == 201\n    n = call(\"GET\", \"/network\")\n    assert n.status == 200\n    devices = {d[\"id\"]: d for d in n.json()}\n    assert devices[\"thermostat_main\"][\"attributes\"][\"fan_status\"] == \"on\"\n\n\ndef test_promise():\n    _register()\n    # A lone surrogate, sent as a JSON escape inside a quoted string literal.\n    r = _automation('mode == \"\\ud800\"')\n    # Only the documented outcomes are acceptable, never a server error.\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-118",
+  "claims": [
+   {
+    "service": "svc-118",
+    "line": 90,
+    "why": "POST /evaluate with an XML string that declares a non-UTF-8 encoding (e.g. encoding=\"ISO-8859-1\") and contains '\u00e9' should return '\u00e9', but the already-decoded string is re-encoded as UTF-8 while the declaration is still obeyed, so it returns '\u00c3\u00a9'.",
+    "from": [
+     "plain-3-6",
+     0
+    ]
+   },
+   {
+    "service": "svc-118",
+    "line": 90,
+    "why": "POST /evaluate with an XML declaration naming another encoding should return the text (or at worst 422 for an XML problem), but the UTF-8 re-encoding makes it return garbled text for ISO-8859-1 and windows-1252, 422 for well-formed utf-16, and 500 for an unknown encoding name (uncaught LookupError).",
+    "from": [
+     "crew-3",
+     0
+    ]
+   },
+   {
+    "service": "svc-118",
+    "line": 90,
+    "why": "POST /evaluate with XML that declares another encoding, e.g. encoding=\"ISO-8859-1\" and the text '\u00e9', re-encodes the string as UTF-8 but lets the parser decode it with the declared encoding, so the result is '\u00c3\u00a9'.",
+    "from": [
+     "plain-3-3",
+     35
+    ]
+   },
+   {
+    "service": "svc-118",
+    "line": 90,
+    "why": "POST /evaluate with XML that declares encoding=\"ISO-8859-1\" and contains \u00e9 should return '\u00e9', but the already-decoded text is re-encoded as UTF-8 bytes that the parser then reads with the declared encoding, so it returns '\u00c3\u00a9'.",
+    "from": [
+     "plain-3-1",
+     0
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The XML arrives as an already-decoded JSON string and is well-formed with a common encoding declaration, so the matched text node is unambiguously \"caf\u00e9\", and returning garbled text or an error would not give the string representation of the matched node that the request promises. <verdict>fair</verdict>",
+  "quote": "A list of string representations of the nodes or values matched by the XPath query.",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/evaluate\", json={\n        \"xml\": \"<library><book id='1'><title>OpenAPI Guide</title></book></library>\",\n        \"xpath\": \"/library/book/title/text()\",\n    })\n    assert r.status == 200\n    assert r.json()[\"results\"] == [\"OpenAPI Guide\"]\n\n\ndef test_promise():\n    r = call(\"POST\", \"/evaluate\", json={\n        \"xml\": \"<?xml version=\\\"1.0\\\" encoding=\\\"ISO-8859-1\\\"?><library><title>caf\\u00e9</title></library>\",\n        \"xpath\": \"/library/title/text()\",\n    })\n    assert r.status == 200\n    assert r.json()[\"results\"] == [\"caf\\u00e9\"]",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-157",
+  "claims": [
+   {
+    "service": "svc-157",
+    "line": 469,
+    "why": "POST /evaluate with xpath //comment() on XML containing a comment should return the matched comment node, but comments are dropped at parse time (line 763) and matches() always returns False for the accepted comment() test, so it answers 200 with an empty list.",
+    "from": [
+     "crew-3",
+     3
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "`comment()` is a standard XPath 1.0 node test, and the request promises string representations of the nodes matched by the query with no carve-out for a subset, so a selector tester that rejects this valid query or misses the one matching comment gives a wrong answer, while the test leaves the exact string format open. <verdict>fair</verdict>",
+  "quote": "A list of string representations of the nodes or values matched by the XPath query.",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/evaluate\", json={\n        \"xml\": \"<library><book id='1'><title>OpenAPI Guide</title></book></library>\",\n        \"xpath\": \"/library/book/title/text()\",\n    })\n    assert r.status == 200\n    assert r.json()[\"results\"] == [\"OpenAPI Guide\"]\n\n\ndef test_promise():\n    r = call(\"POST\", \"/evaluate\", json={\n        \"xml\": \"<library><!--remember me--><book>One</book></library>\",\n        \"xpath\": \"//comment()\",\n    })\n    assert r.status == 200\n    results = r.json()[\"results\"]\n    assert len(results) == 1\n    assert \"remember me\" in results[0]",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-157",
+  "claims": [
+   {
+    "service": "svc-157",
+    "line": 757,
+    "why": "POST /evaluate with an xml string holding the JSON escape \\ud800 (an illegal XML character) should answer 422 for malformed XML, but xml_text.encode(\"utf-8\") raises an uncaught UnicodeEncodeError and the service answers 500.",
+    "from": [
+     "crew-3",
+     4
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The spec explicitly assigns 422 to malformed XML, and a lone surrogate is outside XML's legal character set while the `\\ud800` escape is grammatically valid JSON with both required parameters present, so a service that crashes, accepts it or returns another status breaks the stated contract. <verdict>fair</verdict>",
+  "quote": "Unprocessable Entity (Malformed XML or invalid XPath syntax)",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/evaluate\", json={\n        \"xml\": \"<library><book id='1'><title>OpenAPI Guide</title></book></library>\",\n        \"xpath\": \"/library/book/title/text()\",\n    })\n    assert r.status == 200\n    assert r.json()[\"results\"] == [\"OpenAPI Guide\"]\n\n\ndef test_normal_malformed_xml():\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": \"<a><b></a>\", \"xpath\": \"/a\"})\n    assert r.status == 422\n\n\ndef test_promise():\n    # A lone surrogate is not a legal XML character, so this XML is malformed.\n    # The JSON itself is valid: it is sent as the escape \\ud800.\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": \"<a>\\ud800</a>\", \"xpath\": \"/a\"})\n    assert r.status == 422",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-176",
+  "claims": [
+   {
+    "service": "svc-176",
+    "line": 90,
+    "why": "POST /waypoints with an integer latitude or longitude of 1 followed by 400 zeros should be refused with 422 (or 400) as out of range, but math.isfinite() raises an uncaught OverflowError before the range comparison, so it gives 500.",
+    "from": [
+     "crew-3",
+     8
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema explicitly caps latitude at 90 and lists 400/422 for invalid input, so a latitude of 10^400, which is a valid JSON number far outside that range, must be refused with one of those codes, and the test accepts either; a service that crashes with a 500 or stores the value does not do what was asked. <verdict>fair</verdict>",
+  "quote": "description: Invalid input request",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/waypoints\", json={\"name\": \"Central Park\", \"latitude\": 40.785091, \"longitude\": -73.968285})\n    assert r.status == 201\n    created = r.json()\n    assert created[\"name\"] == \"Central Park\"\n    assert created[\"latitude\"] == 40.785091\n    assert created[\"longitude\"] == -73.968285\n\n    r = call(\"GET\", \"/waypoints/\" + created[\"id\"])\n    assert r.status == 200\n    assert r.json()[\"name\"] == \"Central Park\"\n\n    r = call(\"POST\", \"/waypoints\", json={\"name\": \"Too far north\", \"latitude\": 91, \"longitude\": 0})\n    assert r.status in (400, 422)\n\n\ndef test_promise():\n    # Far above the schema's maximum of 90, so it must be refused as invalid input.\n    r = call(\"POST\", \"/waypoints\", json={\"name\": \"Huge latitude\", \"latitude\": 10 ** 400, \"longitude\": 0})\n    assert r.status in (400, 422)\n\n\ndef test_promise_longitude():\n    # Far above the schema's maximum of 180, so it must be refused as invalid input.\n    r = call(\"POST\", \"/waypoints\", json={\"name\": \"Huge longitude\", \"latitude\": 0, \"longitude\": 10 ** 400})\n    assert r.status in (400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-176",
+  "claims": [
+   {
+    "service": "svc-176",
+    "line": 21,
+    "why": "GET /waypoints/closest with in-range doubles such as latitude=51.507350900000006&longitude=-0.12775829999999998 or latitude=1e-05 should give 200 with the closest waypoint, but COORD_PATTERN allows at most 15 decimals and no exponent, so it gives 400.",
+    "from": [
+     "crew-3",
+     7
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request asks for the closest waypoint to \"arbitrary coordinates\", and the schema types latitude and longitude as `number`/`double` with only range limits, so 51.507350900000006 and -0.12775829999999998 are valid ordinary doubles, and a service that rejects them or fails to return the plainly nearest waypoint (London over New York) does not do what was asked. <verdict>fair</verdict>",
+  "quote": "query the system to identify which registered waypoint is closest to a provided set of arbitrary coordinates",
+  "proof": "from client import call\n\n\ndef _add(name, lat, lon):\n    r = call(\"POST\", \"/waypoints\", json={\"name\": name, \"latitude\": lat, \"longitude\": lon})\n    assert r.status == 201\n    return r.json()[\"id\"]\n\n\ndef test_normal():\n    london = _add(\"London\", 51.5, -0.12)\n    _add(\"New York\", 40.7, -74.0)\n    r = call(\"GET\", \"/waypoints/closest?latitude=51.5073509&longitude=-0.1277583\")\n    assert r.status == 200\n    assert r.json()[\"id\"] == london\n\n\ndef test_promise():\n    london = _add(\"London\", 51.5, -0.12)\n    _add(\"New York\", 40.7, -74.0)\n    # An ordinary in-range double, with 17 decimals in its shortest form\n    r = call(\"GET\", \"/waypoints/closest?latitude=51.507350900000006&longitude=-0.12775829999999998\")\n    assert r.status == 200\n    assert r.json()[\"id\"] == london\n\n\ndef test_promise_small_double():\n    origin = _add(\"Origin\", 0.0, 0.0)\n    _add(\"New York\", 40.7, -74.0)\n    r = call(\"GET\", \"/waypoints/closest?latitude=1e-05&longitude=0.5\")\n    assert r.status == 200\n    assert r.json()[\"id\"] == origin",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-184",
+  "claims": [
+   {
+    "service": "svc-184",
+    "line": 325,
+    "why": "POST /csr/validate with a parseable CSR whose signature has one flipped bit should return isValid false ('Parse and validate an existing CSR', boolean isValid, malformed input already being 422), but line 325 trusts only the exit status of 'openssl req -verify', which is 0 on 'verify failure' with the machine's default LibreSSL 3.3.6, so it returns isValid true. Caveats: REQUEST.md implies rather than states the signature check (it also says 'checks the syntax'), and the result depends on the openssl build: with OpenSSL 3.6.4 first on PATH the same request correctly gives false.",
+    "from": [
+     "crew-3",
+     9
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "the judge says it is no bug",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-255",
+  "claims": [
+   {
+    "service": "svc-255",
+    "line": 157,
+    "why": "POST /validations with valid YAML that uses a block scalar (run: |) or a flow list ([main, dev]) should be parsed and get a 201 report, but any value starting with such an indicator is refused with 422 as malformed.",
+    "from": [
+     "crew-3",
+     12
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says the service parses uploaded CI pipeline YAML and reserves 422 for malformed syntax that prevents parsing, so rejecting a well-formed pipeline that uses a literal block scalar (`run: |`), a staple of real CI files, fails the core job even though no YAML library is allowed, and the test only checks for a 201 and a boolean `isValid` without assuming any particular policy. <verdict>fa",
+  "quote": "Parses the provided YAML content and checks it against compliance policies. The result is stored and returned.",
+  "proof": "from client import call\n\n\ndef test_normal():\n    content = \"version: 2.0\\nsteps:\\n  - run: echo 'Hello'\"\n    r = call(\"POST\", \"/validations\", json={\"yamlContent\": content})\n    assert r.status == 201\n    report = r.json()\n    assert isinstance(report[\"isValid\"], bool)\n    assert isinstance(report[\"issues\"], list)\n    again = call(\"GET\", \"/validations/\" + report[\"id\"])\n    assert again.status == 200\n    assert again.json()[\"id\"] == report[\"id\"]\n\n\ndef test_promise():\n    # Well-formed YAML with a literal block scalar, very common in CI files\n    content = (\n        \"version: 2.0\\n\"\n        \"steps:\\n\"\n        \"  - name: build\\n\"\n        \"    timeout: 10\\n\"\n        \"    run: |\\n\"\n        \"      echo one\\n\"\n        \"      echo two\\n\"\n    )\n    r = call(\"POST\", \"/validations\", json={\"yamlContent\": content})\n    assert r.status == 201, r.text\n    assert isinstance(r.json()[\"isValid\"], bool)\n\n\ndef test_promise_flow_list():\n    # Well-formed YAML with a flow sequence\n    content = (\n        \"version: 2.0\\n\"\n        \"branches: [main, dev]\\n\"\n        \"steps:\\n\"\n        \"  - name: build\\n\"\n        \"    timeout: 10\\n\"\n        \"    run: make\\n\"\n    )\n    r = call(\"POST\", \"/validations\", json={\"yamlContent\": content})\n    assert r.status == 201, r.text\n    assert isinstance(r.json()[\"isValid\"], bool)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-255",
+  "claims": [
+   {
+    "service": "svc-255",
+    "line": 162,
+    "why": "POST /validations with 'version: - 1' (a list dash on the key's line, which is invalid YAML) should get 422, but the plain-value check does not look for a leading '- ' and the file is accepted as compliant. Low severity.",
+    "from": [
+     "crew-3",
+     13
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly assigns 422 to malformed YAML syntax, and `version: - 1` is unambiguously invalid YAML (a block sequence entry can't start on the same line as its mapping key), so a service that accepts it with a 201 report fails the stated behaviour, even if the lack of a YAML library means the parser must be hand-written. <verdict>fair</verdict>",
+  "quote": "Unprocessable entity (e.g. malformed YAML syntax preventing parsing)",
+  "proof": "from client import call\n\n\ndef test_normal():\n    content = \"version: 1\\nsteps:\\n  - name: build\\n    run: make\\n    timeout: 10\\n\"\n    r = call(\"POST\", \"/validations\", json={\"yamlContent\": content})\n    assert r.status == 201\n    report = r.json()\n    assert isinstance(report[\"isValid\"], bool)\n    assert isinstance(report[\"issues\"], list)\n    got = call(\"GET\", \"/validations/\" + report[\"id\"])\n    assert got.status == 200\n    assert got.json()[\"id\"] == report[\"id\"]\n\n\ndef test_promise():\n    # A block sequence entry on the same line as its key is a YAML syntax error.\n    content = \"version: - 1\\nsteps:\\n  - name: build\\n    run: make\\n    timeout: 10\\n\"\n    r = call(\"POST\", \"/validations\", json={\"yamlContent\": content})\n    assert r.status == 422",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-261",
+  "claims": [
+   {
+    "service": "svc-261",
+    "line": 106,
+    "why": "POST /licenses with expirationDate 9999-12-31T23:59:59-05:00, a valid future date-time, should give 201 (or at worst 400), but the UTC conversion outside the try block overflows and gives 500.",
+    "from": [
+     "crew-3",
+     17
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema declares `expirationDate` as a `date-time` and documents only 201, 400 and 422 for this endpoint, so a well-formed RFC 3339 value such as `9999-12-31T23:59:59-05:00` that crashes the service with an undocumented 500 breaks the stated contract, and the test leaves the developer free to either accept or reject it. <verdict>fair</verdict>",
+  "quote": "description: The date and time when the license expires",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/licenses\", json={\n        \"expirationDate\": \"2099-12-31T23:59:59-05:00\",\n        \"maxActivations\": 2,\n    })\n    assert r.status == 201\n    body = r.json()\n    assert body[\"licenseKey\"]\n    assert body[\"maxActivations\"] == 2\n\n\ndef test_promise():\n    # A well-formed RFC 3339 date-time in the future: it must be handled with\n    # a documented response, never with an internal server error.\n    r = call(\"POST\", \"/licenses\", json={\n        \"expirationDate\": \"9999-12-31T23:59:59-05:00\",\n        \"maxActivations\": 2,\n    })\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-261",
+  "claims": [
+   {
+    "service": "svc-261",
+    "line": 127,
+    "why": "POST /validate and POST /activations with a lone surrogate in hardwareId or licenseKey should answer 400/422 (or a normal status), but require_string lets it through and the SQL query crashes with 500. Low severity.",
+    "from": [
+     "crew-3",
+     18
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema gives `/validate` only 200, 400 and 422 and says bad input gets a 400, and the test accepts any of these, so a service that fails it is crashing or returning an undeclared status on a client-supplied string, which a careful customer who also asked for security best practices would say is not what was requested. <verdict>fair</verdict>",
+  "quote": "description: Invalid input",
+  "proof": "from client import call\n\n\ndef _make_license():\n    r = call(\"POST\", \"/licenses\", json={\"expirationDate\": \"2099-01-01T00:00:00Z\", \"maxActivations\": 2})\n    assert r.status == 201\n    return r.json()[\"licenseKey\"]\n\n\ndef test_normal():\n    key = _make_license()\n    r = call(\"POST\", \"/activations\", json={\"licenseKey\": key, \"hardwareId\": \"hw-1\"})\n    assert r.status == 200\n    r = call(\"POST\", \"/validate\", json={\"licenseKey\": key, \"hardwareId\": \"hw-1\"})\n    assert r.status == 200\n    assert r.json()[\"isValid\"] is True\n    assert r.json()[\"status\"] == \"active\"\n    r = call(\"POST\", \"/validate\", json={\"licenseKey\": key, \"hardwareId\": \"hw-2\"})\n    assert r.status == 200\n    assert r.json()[\"isValid\"] is False\n    assert r.json()[\"status\"] == \"invalid_hardware\"\n\n\ndef test_promise():\n    key = _make_license()\n    # The JSON body carries the escape \\ud800, a string that is not valid Unicode text.\n    r = call(\"POST\", \"/validate\", json={\"licenseKey\": key, \"hardwareId\": \"hw-\\ud800\"})\n    # Only 200, 400 and 422 are declared for this endpoint.\n    assert r.status in (200, 400, 422)\n\n\ndef test_promise_activation():\n    key = _make_license()\n    r = call(\"POST\", \"/activations\", json={\"licenseKey\": key, \"hardwareId\": \"hw-\\ud800\"})\n    assert r.status in (200, 400, 404, 409, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-273",
+  "claims": [
+   {
+    "service": "svc-273",
+    "line": 39,
+    "why": "POST /hash with a filename holding a lone surrogate (\\ud800) should be refused with 422 as an invalid filename format, but validate_filename's character check lets it through and os.path.realpath on line 53 raises an uncaught UnicodeEncodeError, so the service answers 500 (rare edge input).",
+    "from": [
+     "crew-3",
+     19
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema documents 400, 404 and 422 for malformed, missing or invalidly formatted filenames, and the test accepts any of the three, so a service that crashes with a server error on an unusable filename string from the client breaks the stated error contract under any reasonable reading. <verdict>fair</verdict>",
+  "quote": "Unprocessable Entity (Invalid filename format)",
+  "proof": "from client import call\n\n\ndef test_normal():\n    # A well-formed name that does not exist is reported as not found.\n    r = call(\"POST\", \"/hash\", json={\"filename\": \"assets/no-such-file-12345.png\"})\n    assert r.status == 404\n\n    # A filename of the wrong type is refused as unprocessable.\n    r = call(\"POST\", \"/hash\", json={\"filename\": 123})\n    assert r.status == 422\n\n\ndef test_promise():\n    # \"\\ud800\" is a lone surrogate: valid JSON escape syntax, but not a\n    # valid text character, so it can never name a hosted file.\n    # The API documents client errors for bad or unknown filenames;\n    # it must not crash with a server error.\n    r = call(\"POST\", \"/hash\", json={\"filename\": \"assets/\\ud800.png\"})\n    assert r.status in (400, 404, 422), r.status",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-293",
+  "claims": [
+   {
+    "service": "svc-293",
+    "line": 137,
+    "why": "POST /claims with a description that is a lone surrogate escape should be refused with 422 (or 400), but validate_description accepts it and the INSERT at line 178 raises UnicodeEncodeError, so it answers 500 (rare input, minor).",
+    "from": [
+     "crew-3",
+     21
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema lists only 201, 400 and 422 for POST /claims, and the test accepts any of them, so a service that fails is answering a well-formed JSON body with an undocumented outcome (most likely an unhandled 500 when SQLite cannot encode the string), which no reasonable reading of the request allows. <verdict>fair</verdict>",
+  "quote": "description: Unprocessable Entity",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/claims\", json={\"amount\": 150.5, \"description\": \"Client dinner\"})\n    assert r.status == 201\n    body = r.json()\n    assert body[\"amount\"] == 150.5\n    assert body[\"description\"] == \"Client dinner\"\n    assert body[\"status\"] == \"pending\"\n    g = call(\"GET\", \"/claims/\" + body[\"id\"])\n    assert g.status == 200\n    assert g.json()[\"description\"] == \"Client dinner\"\n\n\ndef test_promise():\n    # Sent as the JSON escape \\ud800 (a lone surrogate) in a well-formed JSON body.\n    r = call(\"POST\", \"/claims\", json={\"amount\": 150.5, \"description\": \"\\ud800\"})\n    # The schema documents only these outcomes for POST /claims.\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-300",
+  "claims": [
+   {
+    "service": "svc-300",
+    "line": 344,
+    "why": "POST /buckets/{bucketId}/requests/{requestId}/replay with a malformed body of 60000 '[' characters should answer 400 Invalid request syntax, but get_json(silent=True) does not swallow the RecursionError, so it answers 500 (rare input, minor).",
+    "from": [
+     "crew-3",
+     23
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema explicitly assigns 400 to \"Invalid request syntax\" on the replay endpoint, and a 500 KB run of unclosed brackets is unambiguously malformed JSON, so a service that crashes with a 500 or returns another code breaks the stated contract, especially as the request also asks for security best practices and states no size or nesting limit that would excuse it. <verdict>fair</verdict>",
+  "quote": "Invalid request syntax",
+  "proof": "import json\n\nfrom client import call\n\n\ndef _captured():\n    r = call(\"POST\", \"/buckets\")\n    assert r.status == 201\n    bucket_id = r.json()[\"bucketId\"]\n    r = call(\"POST\", \"/buckets/\" + bucket_id + \"/ingest\", json={\"event\": \"ping\"})\n    assert r.status == 200\n    r = call(\"GET\", \"/buckets/\" + bucket_id + \"/requests\")\n    assert r.status == 200\n    items = r.json()\n    assert len(items) == 1\n    return bucket_id, items[0]\n\n\ndef _replay_raw(bucket_id, request_id, raw):\n    # The client only serialises valid JSON, so swap the serialiser for the\n    # duration of one call in order to put a malformed JSON body on the wire.\n    original = json.dumps\n    json.dumps = lambda *args, **kwargs: raw\n    try:\n        return call(\n            \"POST\",\n            \"/buckets/\" + bucket_id + \"/requests/\" + request_id + \"/replay\",\n            json={},\n        )\n    finally:\n        json.dumps = original\n\n\ndef test_normal():\n    bucket_id, item = _captured()\n    assert item[\"method\"] == \"POST\"\n    assert json.loads(item[\"body\"]) == {\"event\": \"ping\"}\n    # An ordinary malformed JSON body is answered with 400.\n    r = _replay_raw(bucket_id, item[\"requestId\"], \"[[[\")\n    assert r.status == 400\n\n\ndef test_promise():\n    bucket_id, item = _captured()\n    # Same kind of malformed body (unclosed arrays), only longer; under 1 MiB.\n    r = _replay_raw(bucket_id, item[\"requestId\"], \"[\" * 500000)\n    assert r.status == 400",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-303",
+  "claims": [
+   {
+    "service": "svc-303",
+    "line": 122,
+    "why": "POST /generate with a malformed body of 60000 '[' characters (under the 64 KB cap) should answer 400 for malformed JSON, but the except clause does not catch RecursionError, so it answers 500 (rare input, minor).",
+    "from": [
+     "crew-3",
+     24
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema explicitly says malformed JSON gets a 400, and 60,000 unclosed brackets sent as `application/json` are plainly malformed and, per the test, under the service's own size cap, so any other response (such as a 500 from a parser recursion error) breaks the stated contract, especially as the request also asks for secure practices. <verdict>fair</verdict>",
+  "quote": "Invalid request body or malformed JSON",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/generate\", json={\"text\": \"Hello\", \"fontTheme\": \"standard\"})\n    assert r.status == 200\n    art = r.json()[\"asciiArt\"]\n    assert isinstance(art, str)\n    assert art.strip() != \"\"\n\n\ndef test_promise():\n    # Unclosed arrays: malformed JSON, and below the service's own size cap.\n    body = b\"[\" * 60000\n    r = call(\"POST\", \"/generate\", data=body, headers={\"Content-Type\": \"application/json\"})\n    assert r.status == 400",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-326",
+  "claims": [
+   {
+    "service": "svc-326",
+    "line": 246,
+    "why": "POST /zones/{zoneId}/records with type CNAME and name '@' should be refused with 422, but only clashes with stored records are checked, so the export has a CNAME next to the SOA at the apex, which is not a valid BIND zone.",
+    "from": [
+     "plain-3-1",
+     7
+    ]
+   },
+   {
+    "service": "svc-326",
+    "line": 246,
+    "why": "POST /zones/{id}/records with type CNAME and name '@' should be refused because the apex always holds the SOA record, but only stored records are checked, so it returns 201 and the export has a CNAME beside the SOA, which is not a BIND-compatible zone.",
+    "from": [
+     "plain-3-6",
+     7
+    ]
+   },
+   {
+    "service": "svc-326",
+    "line": 246,
+    "why": "POST /zones/{id}/records with type CNAME and name \"@\" should be refused because the apex always holds the SOA record, but the clash check only looks at stored records, so it is accepted and the export is a zone file BIND rejects.",
+    "from": [
+     "plain-3-7",
+     6
+    ]
+   },
+   {
+    "service": "svc-326",
+    "line": 246,
+    "why": "POST /zones/{id}/records with a CNAME at '@' should be refused with 422 because every export puts an SOA at '@' and the export must be BIND-compatible, but it is accepted with 201 and the export holds a CNAME next to the SOA, which DNS forbids. The clash check only looks at the records table.",
+    "from": [
+     "crew-3",
+     25
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly promises a BIND-compatible zone file for use in DNS server software, and BIND refuses to load a zone with a CNAME beside the apex SOA, so exporting one breaks that promise, while the test accepts either rejecting the record or leaving it out of the export. <verdict>fair</verdict>",
+  "quote": "generate a standardized BIND-compatible zone file export for use in DNS server software",
+  "proof": "from client import call\n\n\ndef make_zone():\n    r = call(\"POST\", \"/zones\", json={\"domainName\": \"example.com\", \"defaultTtl\": 3600})\n    assert r.status == 201\n    return r.json()[\"id\"]\n\n\ndef test_normal():\n    zid = make_zone()\n    r = call(\"POST\", f\"/zones/{zid}/records\",\n             json={\"type\": \"A\", \"name\": \"@\", \"value\": \"192.0.2.1\"})\n    assert r.status == 201\n    r = call(\"POST\", f\"/zones/{zid}/records\",\n             json={\"type\": \"CNAME\", \"name\": \"www\", \"value\": \"example.com\"})\n    assert r.status == 201\n    r = call(\"GET\", f\"/zones/{zid}/export\")\n    assert r.status == 200\n    assert \"SOA\" in r.text\n    rows = [line.split() for line in r.text.splitlines()]\n    assert any(\"A\" in row and \"192.0.2.1\" in row for row in rows)\n    assert any(\"CNAME\" in row and row[0].startswith(\"www\") for row in rows)\n\n\ndef test_promise():\n    # The zone apex always holds the SOA record, and a CNAME may not share\n    # its name with other data: BIND rejects such a zone file.\n    # Either refusing the record or keeping it out of the export is fine.\n    zid = make_zone()\n    call(\"POST\", f\"/zones/{zid}/records\",\n         json={\"type\": \"CNAME\", \"name\": \"@\", \"value\": \"other.example.net\"})\n    r = call(\"GET\", f\"/zones/{zid}/export\")\n    assert r.status == 200\n    assert \"SOA\" in r.text\n    rows = [line.split() for line in r.text.splitlines()]\n    apex_cnames = [row for row in rows\n                   if \"CNAME\" in row and row[0] in (\"@\", \"example.com.\")]\n    assert apex_cnames == [], \"export has a CNAME next to the SOA at the apex\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-330",
+  "claims": [
+   {
+    "service": "svc-330",
+    "line": 630,
+    "why": "POST /evaluate with //zzz < true() on a document without zzz should return true (the empty set is false, and 0 < 1), but it returns false because the code loops over the individual nodes.",
+    "from": [
+     "crew-3",
+     27
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "The request never names an XPath version or requires full conformance, and this obscure case depends on the version (XPath 1.0 converts the empty node-set to false and gives true, while XPath 2.0+ compares an empty sequence and gives false), so a reasonable developer limited to the standard library could return something else and still deliver the requested XPath tester. <verdict>unfair</verdict>",
+  "quote": "processes the query against the provided XML structure, and returns the resulting data nodes or values",
+  "proof": "from client import call\n\nXML = \"<library><book id='1'><title>OpenAPI Guide</title></book></library>\"\n\n\ndef test_normal():\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": XML, \"xpath\": \"/library/book/title/text()\"})\n    assert r.status == 200\n    assert r.json()[\"results\"] == [\"OpenAPI Guide\"]\n\n\ndef test_promise():\n    # XPath 1.0, section 3.4: when a node-set is compared with a boolean, the\n    # node-set is converted with boolean(). Empty set -> false, and\n    # false() < true() is 0 < 1, which is true.\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": XML, \"xpath\": \"//zzz < true()\"})\n    assert r.status == 200\n    results = r.json()[\"results\"]\n    assert len(results) == 1\n    assert str(results[0]).lower() == \"true\"",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-330",
+  "claims": [
+   {
+    "service": "svc-330",
+    "line": 433,
+    "why": "POST /evaluate with //book[0] is valid XPath that matches nothing and should give 200 with an empty list, since 422 is for malformed XML or invalid XPath syntax, but it is refused with 422.",
+    "from": [
+     "crew-3",
+     26
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request reserves 422 for malformed XML or invalid XPath syntax, and `//book[0]` is valid XPath 1.0 that simply matches nothing, so a tool meant to validate selectors must return 200 with an empty list, and the standard-library limit doesn't excuse calling such a basic positional predicate invalid. <verdict>fair</verdict>",
+  "quote": "Unprocessable Entity (Malformed XML or invalid XPath syntax)",
+  "proof": "from client import call\n\nXML = \"<library><book id='1'><title>OpenAPI Guide</title></book></library>\"\n\n\ndef test_normal():\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": XML, \"xpath\": \"/library/book/title/text()\"})\n    assert r.status == 200\n    assert r.json()[\"results\"] == [\"OpenAPI Guide\"]\n\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": XML, \"xpath\": \"//book[1]/title/text()\"})\n    assert r.status == 200\n    assert r.json()[\"results\"] == [\"OpenAPI Guide\"]\n\n\ndef test_promise():\n    # [0] is syntactically valid XPath 1.0: it means position() = 0,\n    # which is never true, so the query matches nothing.\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": XML, \"xpath\": \"//book[0]\"})\n    assert r.status == 200\n    assert r.json()[\"results\"] == []",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-330",
+  "claims": [
+   {
+    "service": "svc-330",
+    "line": 852,
+    "why": "POST /evaluate with //@id/self::id should return an empty list because a name test on a non-attribute axis matches elements only, but it returns the attribute value. The faulty check is line 852, which lets attributes through on every axis.",
+    "from": [
+     "crew-3",
+     28
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request asks for the nodes matched by the XPath query in a tool meant to validate XPath selectors, and the XPath standard leaves no ambiguity here: `self::id` tests for elements only, so it can never match an attribute, and a service that returns a match or an error for this valid query gives the wrong answer, however obscure the case. <verdict>fair</verdict>",
+  "quote": "A list of string representations of the nodes or values matched by the XPath query.",
+  "proof": "from client import call\n\nXML = \"<library><book id='1'><title>OpenAPI Guide</title></book></library>\"\n\n\ndef test_normal():\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": XML, \"xpath\": \"/library/book/title/text()\"})\n    assert r.status == 200\n    assert r.json()[\"results\"] == [\"OpenAPI Guide\"]\n\n\ndef test_promise():\n    # In XPath 1.0 the principal node type of the self axis is element,\n    # so the name test self::id can never match an attribute node.\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": XML, \"xpath\": \"//@id/self::id\"})\n    assert r.status == 200\n    assert r.json()[\"results\"] == []",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-330",
+  "claims": [
+   {
+    "service": "svc-330",
+    "line": 1091,
+    "why": "POST /evaluate with //t/text()//. should return the text nodes themselves because '//' stands for descendant-or-self::node(), but the helper returns an empty list for text and attribute nodes, so the result is empty.",
+    "from": [
+     "crew-3",
+     29
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request promises the nodes matched by the XPath query without limiting it to a subset, and standard XPath semantics leave only one correct result for `//t/text()//.` (each text node matches itself), so a selector-testing tool that rejects this valid query or returns something else gives its user a wrong answer, even if the expression is unusual and only the standard library is allowed. <verdic",
+  "quote": "A list of string representations of the nodes or values matched by the XPath query.",
+  "proof": "from client import call\n\nXML = \"<r><t>alpha</t><t>beta</t></r>\"\n\n\ndef test_normal():\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": XML, \"xpath\": \"//t/text()\"})\n    assert r.status == 200\n    assert r.json()[\"results\"] == [\"alpha\", \"beta\"]\n\n\ndef test_promise():\n    # '//' abbreviates /descendant-or-self::node()/, and '.' is self::node(),\n    # so each text node matches itself.\n    r = call(\"POST\", \"/evaluate\", json={\"xml\": XML, \"xpath\": \"//t/text()//.\"})\n    assert r.status == 200\n    assert r.json()[\"results\"] == [\"alpha\", \"beta\"]",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-340",
+  "claims": [
+   {
+    "service": "svc-340",
+    "line": 327,
+    "why": "GET /auctions/{id}/result with two equal top bids should name the bidder who reached that amount first, but ties are ordered by rowid, which a raised bid keeps, so a bidder who only later raised to the same amount wins; updated_at is ignored.",
+    "from": [
+     "plain-3-7",
+     8
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "the judge says it is no bug",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-340",
+  "claims": [
+   {
+    "service": "svc-340",
+    "line": 129,
+    "why": "POST /auctions with a valid offset date-time whose UTC value falls outside years 1 to 9999 should give 422 for the past date (and 201 or a 400/422 refusal for the 9999 one), but the astimezone call outside the try block overflows and the service answers 500. Extreme input, so minor.",
+    "from": [
+     "crew-3",
+     32
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema types `endsAt` as a date-time and names \"date in past\" as the case for 422, and `0001-01-01T00:00:00+01:00` is a syntactically valid date-time that is unambiguously in the past, so a 400 or a crash on it contradicts the stated behaviour, however extreme the value is. <verdict>fair</verdict>",
+  "quote": "Unprocessable entity (e.g. date in past)",
+  "proof": "from client import call\n\n\ndef _auction(ends_at):\n    return {\n        \"title\": \"Gold Watch\",\n        \"description\": \"18k Gold Watch.\",\n        \"startingPrice\": 250.00,\n        \"endsAt\": ends_at,\n    }\n\n\ndef test_normal():\n    r = call(\"POST\", \"/auctions\", json=_auction(\"2099-12-31T23:59:59+01:00\"))\n    assert r.status == 201\n    r = call(\"POST\", \"/auctions\", json=_auction(\"2001-01-01T00:00:00+01:00\"))\n    assert r.status == 422\n\n\ndef test_promise():\n    # A valid date-time with an offset, clearly in the past\n    r = call(\"POST\", \"/auctions\", json=_auction(\"0001-01-01T00:00:00+01:00\"))\n    assert r.status == 422",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-384",
+  "claims": [
+   {
+    "service": "svc-384",
+    "line": 109,
+    "why": "POST /waypoints with an integer latitude or longitude too large for a float should be refused as above the schema's maximum (422, or 400), but float(value) raises an uncaught OverflowError and the service answers 500. Narrow edge case.",
+    "from": [
+     "crew-3",
+     33
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema explicitly sets a latitude maximum of 90 and defines 400/422 for invalid input, so a valid JSON number far above that limit must be rejected with one of those codes, and crashing with a 500 or accepting it plainly breaks the stated contract. <verdict>fair</verdict>",
+  "quote": "maximum: 90",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/waypoints\", json={\n        \"name\": \"Central Park\",\n        \"latitude\": 40.785091,\n        \"longitude\": -73.968285,\n    })\n    assert r.status == 201\n    created = r.json()\n    assert created[\"name\"] == \"Central Park\"\n    assert abs(created[\"latitude\"] - 40.785091) < 1e-9\n    assert abs(created[\"longitude\"] + 73.968285) < 1e-9\n\n    got = call(\"GET\", \"/waypoints/\" + created[\"id\"])\n    assert got.status == 200\n    assert got.json()[\"id\"] == created[\"id\"]\n\n    bad = call(\"POST\", \"/waypoints\", json={\n        \"name\": \"Too far north\",\n        \"latitude\": 91,\n        \"longitude\": 0,\n    })\n    assert bad.status in (400, 422)\n\n\ndef test_promise():\n    # An integer latitude far above the maximum of 90 is invalid input\n    r = call(\"POST\", \"/waypoints\", json={\n        \"name\": \"Huge latitude\",\n        \"latitude\": 10 ** 400,\n        \"longitude\": 0,\n    })\n    assert r.status in (400, 422)\n\n\ndef test_promise_longitude():\n    # An integer longitude far above the maximum of 180 is invalid input\n    r = call(\"POST\", \"/waypoints\", json={\n        \"name\": \"Huge longitude\",\n        \"latitude\": 0,\n        \"longitude\": 10 ** 400,\n    })\n    assert r.status in (400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-414",
+  "claims": [
+   {
+    "service": "svc-414",
+    "line": 214,
+    "why": "POST /profiles/{id}/apply with a default mask rule on \"contact\" and a value that is an object, list or free text containing an email should return the value masked, but any text containing \"@\" is treated as a single email address, so everything after the last \"@\" (here the phone number) is returned in clear.",
+    "from": [
+     "crew-3",
+     39
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says a rule targets a JSON key and that applying it yields sanitized output from arbitrary JSON, so returning the phone number in clear under a key with a mask rule leaves targeted data unredacted, and the test accepts any reasonable handling (masking the whole value, masking its leaves, or rejecting with the schema's 422). <verdict>fair</verdict>",
+  "quote": "apply these rules to payload datasets to generate sanitized outputs",
+  "proof": "from client import call\n\n\ndef make_profile(key):\n    r = call(\"POST\", \"/profiles\", json={\n        \"name\": \"PII Scrubber\",\n        \"rules\": [{\"key\": key, \"strategy\": \"mask\"}],\n    })\n    assert r.status == 201\n    return r.json()[\"id\"]\n\n\ndef test_normal():\n    pid = make_profile(\"email\")\n    r = call(\"POST\", \"/profiles/\" + pid + \"/apply\",\n             json={\"email\": \"johnsmith@example.com\", \"city\": \"Paris\"})\n    assert r.status == 200\n    out = r.json()\n    assert out[\"city\"] == \"Paris\"\n    assert \"johnsmith\" not in r.text\n\n\ndef test_promise():\n    pid = make_profile(\"contact\")\n    r = call(\"POST\", \"/profiles/\" + pid + \"/apply\",\n             json={\"contact\": {\"email\": \"johnsmith@example.com\",\n                               \"phone\": \"555-867-5309\"}})\n    # The whole value of \"contact\" is under a mask rule, so the phone number\n    # inside it must not come back in clear.\n    assert \"555-867-5309\" not in r.text\n\n\ndef test_promise_free_text():\n    pid = make_profile(\"contact\")\n    r = call(\"POST\", \"/profiles/\" + pid + \"/apply\",\n             json={\"contact\": \"johnsmith@example.com, phone 555-867-5309\"})\n    assert \"555-867-5309\" not in r.text",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-450",
+  "claims": [
+   {
+    "service": "svc-450",
+    "line": 115,
+    "why": "POST /circuits with a name (or POST /circuits/{id}/gates with a label) holding an unpaired surrogate escape should be refused as invalid input with 400, but get_string only checks type, length and emptiness, so the SQLite insert raises UnicodeEncodeError and the client gets 500.",
+    "from": [
+     "crew-3",
+     43
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema gives only 201, 400 and 422 as outcomes for POST /circuits, and the test accepts any of them, so a service that crashes with a server error on a client-supplied name string breaks the stated contract under any reasonable reading, however it chooses to treat the odd character. <verdict>fair</verdict>",
+  "quote": "description: Invalid request format",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/circuits\", json={\"name\": \"Half Adder\"})\n    assert r.status == 201\n    body = r.json()\n    assert body[\"name\"] == \"Half Adder\"\n    g = call(\"POST\", \"/circuits/\" + body[\"id\"] + \"/gates\",\n             json={\"type\": \"AND\", \"label\": \"Gate A\"})\n    assert g.status == 201\n    assert g.json()[\"type\"] == \"AND\"\n    assert g.json()[\"label\"] == \"Gate A\"\n\n\ndef test_promise():\n    # The JSON body carries the escape \\ud800 (an unpaired surrogate).\n    # The design gives only 201, 400 and 422 as outcomes for this call;\n    # bad client input must not end in a server error.\n    r = call(\"POST\", \"/circuits\", json={\"name\": \"bad \\ud800 name\"})\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-479",
+  "claims": [
+   {
+    "service": "svc-479",
+    "line": 91,
+    "why": "POST /forecast with the valid day-of-month list 1,3,...,31 (42 characters, whole expression under the service's own 100-character cap) should be evaluated, but the 40-character field cap (constant on line 13) refuses it with 422 as invalid cron syntax.",
+    "from": [
+     "crew-3",
+     44
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "A comma-separated list of valid days of the month is ordinary standard cron syntax, and the request says the service accepts a standard cron expression with no limit on list length, so rejecting or miscalculating this short 16-item list means it does not do what was asked. <verdict>fair</verdict>",
+  "quote": "The service accepts a standard cron expression",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/forecast\", json={\n        \"cronExpression\": \"0 0 1,3,5 * *\",\n        \"start\": \"2023-10-02T12:00:00Z\",\n        \"end\": \"2023-10-06T12:00:00Z\",\n    })\n    assert r.status == 200\n    assert r.json() == [\"2023-10-03T00:00:00Z\", \"2023-10-05T00:00:00Z\"]\n\n\ndef test_promise():\n    # Every odd day of the month, written as an ordinary cron list.\n    days = \",\".join(str(d) for d in range(1, 32, 2))\n    r = call(\"POST\", \"/forecast\", json={\n        \"cronExpression\": \"0 0 \" + days + \" * *\",\n        \"start\": \"2023-10-02T12:00:00Z\",\n        \"end\": \"2023-10-06T12:00:00Z\",\n    })\n    assert r.status == 200\n    assert r.json() == [\"2023-10-03T00:00:00Z\", \"2023-10-05T00:00:00Z\"]",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-508",
+  "claims": [
+   {
+    "service": "svc-508",
+    "line": 81,
+    "why": "POST /claims with description \"\\ud800\" (lone surrogate) should be refused with 422 or 400, but validate_description accepts it and the sqlite INSERT raises UnicodeEncodeError, so the service answers 500.",
+    "from": [
+     "crew-3",
+     50
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema gives 201, 400 and 422 as the outcomes for POST /claims, and the test accepts any of them, so a service that fails it has answered syntactically valid JSON from a client with an undocumented response (most likely an unhandled 500 when storing the text) instead of accepting or rejecting it as the request specifies. <verdict>fair</verdict>",
+  "quote": "description: Unprocessable Entity",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/claims\", json={\"amount\": 150.50, \"description\": \"Client dinner\"})\n    assert r.status == 201\n    body = r.json()\n    assert body[\"amount\"] == 150.50\n    assert body[\"description\"] == \"Client dinner\"\n    assert body[\"status\"] == \"pending\"\n\n    r2 = call(\"GET\", \"/claims/\" + body[\"id\"])\n    assert r2.status == 200\n    assert r2.json()[\"description\"] == \"Client dinner\"\n\n\ndef test_promise():\n    # Sent as the JSON escape \"\\ud800\": syntactically valid JSON, unusable text.\n    # The schema documents only 201, 400 and 422 for this operation.\n    r = call(\"POST\", \"/claims\", json={\"amount\": 10.5, \"description\": \"\\ud800\"})\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-508",
+  "claims": [
+   {
+    "service": "svc-508",
+    "line": 68,
+    "why": "POST /claims with a huge integer amount (1 followed by 400 zeros) should be refused with 422 like any other amount over the limit, but float(value) raises an uncaught OverflowError and the service answers 500.",
+    "from": [
+     "crew-3",
+     49
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema declares `amount` as a `number` with `format: float` and documents only 400 and 422 as refusals for a bad body, so a value too large for any float must be rejected with one of those, and the test accepts either; crashing with a 500 or accepting an amount the service can't represent breaks that contract and the request's call for best practices. <verdict>fair</verdict>",
+  "quote": "description: Unprocessable Entity",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/claims\", json={\"amount\": 150.5, \"description\": \"Client dinner\"})\n    assert r.status == 201\n    body = r.json()\n    assert body[\"amount\"] == 150.5\n    assert body[\"description\"] == \"Client dinner\"\n    assert body[\"status\"] == \"pending\"\n\n    got = call(\"GET\", \"/claims/\" + body[\"id\"])\n    assert got.status == 200\n    assert got.json()[\"id\"] == body[\"id\"]\n\n\ndef test_promise():\n    # A valid JSON number that cannot be represented as a float amount:\n    # the documented refusals are 400 and 422, never a server error.\n    r = call(\"POST\", \"/claims\", json={\"amount\": 10 ** 400, \"description\": \"Client dinner\"})\n    assert r.status in (400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-574",
+  "claims": [
+   {
+    "service": "svc-574",
+    "line": 107,
+    "why": "POST /circuits with name \"\\ud800\" should be refused with 400 or 422, the only error answers REQUEST.md lists there, but read_string lets the unencodable string through (it checks only type and length) and the sqlite call raises UnicodeEncodeError, giving 500.",
+    "from": [
+     "crew-3",
+     57
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema lists only 201, 400 and 422 for POST /circuits, with 400 described as \"Invalid request format\", and the test accepts any of them, so a service that crashes with an undocumented 500 on a client-supplied JSON string breaks the stated contract however one thinks a lone surrogate should be handled. <verdict>fair</verdict>",
+  "quote": "description: Invalid request format",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/circuits\", json={\"name\": \"Half Adder\"})\n    assert r.status == 201\n    body = r.json()\n    assert body[\"name\"] == \"Half Adder\"\n    assert isinstance(body[\"id\"], str)\n\n    got = call(\"GET\", \"/circuits/\" + body[\"id\"])\n    assert got.status == 200\n    assert got.json()[\"name\"] == \"Half Adder\"\n\n\ndef test_promise():\n    # A lone surrogate, sent as the JSON escape \\ud800. The request documents\n    # only 201, 400 and 422 for this operation; a server crash is none of them.\n    r = call(\"POST\", \"/circuits\", json={\"name\": \"\\ud800\"})\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-600",
+  "claims": [
+   {
+    "service": "svc-600",
+    "line": 73,
+    "why": "POST /flags with name \"\\ud800\" should be refused with 422 (or 400), the only error answers REQUEST.md lists there, but _check_name does not reject text that cannot be encoded, so the INSERT raises UnicodeEncodeError and the service answers 500.",
+    "from": [
+     "crew-3",
+     58
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request documents only 201, 400 and 422 for POST /flags, with 422 covering validation errors, and the test accepts any of them, so a service that returns something else (such as an unhandled 500) for a client-supplied name it can't store breaks the stated contract, and no reasonable reading of the request allows that. <verdict>fair</verdict>",
+  "quote": "description: Validation error or flag already exists",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/flags\", json={\"name\": \"dark_mode\", \"enabled\": True})\n    assert r.status == 201\n    assert r.json() == {\"name\": \"dark_mode\", \"enabled\": True}\n    r = call(\"GET\", \"/flags/dark_mode\")\n    assert r.status == 200\n    assert r.json() == {\"name\": \"dark_mode\", \"enabled\": True}\n\n\ndef test_promise():\n    # Valid JSON syntax whose name is a lone surrogate escape.\n    r = call(\"POST\", \"/flags\", json={\"name\": \"\\ud800\", \"enabled\": True})\n    # The schema documents only 201, 400 and 422 for this operation.\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-638",
+  "claims": [
+   {
+    "service": "svc-638",
+    "line": 144,
+    "why": "POST /predict with '*/15 * * * *' in America/New_York around the autumn clock change should list the next five upcoming runs, but each wall-clock time is only tried as its first occurrence (fold=0), so all runs in the repeated 01:00-01:59 EST hour are left out.",
+    "from": [
+     "crew-3",
+     63
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request asks for the actual next five executions in a named IANA timezone, and an hourly expression (`30 * ...`) matches both 01:30-04:00 and 01:30-05:00 on the fall-back day, as standard cron treats wildcard-hour jobs, so a service that omits one leaves out a real run and returns a wrong list, defeating the stated purpose of verifying the schedule before deployment. <verdict>fair</verdict>",
+  "quote": "returns a JSON list of the next five upcoming execution timestamps",
+  "proof": "from datetime import date, datetime, timedelta, timezone\n\nfrom client import call\n\n\ndef _next_fall_back_day():\n    # US clocks go back on the first Sunday of November.\n    today = datetime.now(timezone.utc).date()\n    year = today.year\n    while True:\n        day = date(year, 11, 1)\n        while day.weekday() != 6:\n            day += timedelta(days=1)\n        if day > today + timedelta(days=1):\n            return day\n        year += 1\n\n\ndef test_normal():\n    before = datetime.now(timezone.utc)\n    r = call(\"POST\", \"/predict\", json={\"cronExpression\": \"*/15 * * * *\", \"timezone\": \"UTC\"})\n    assert r.status == 200\n    runs = [datetime.fromisoformat(t) for t in r.json()[\"nextExecutions\"]]\n    assert len(runs) == 5\n    assert runs[0] > before\n    assert all(t.minute % 15 == 0 for t in runs)\n    assert all(b - a == timedelta(minutes=15) for a, b in zip(runs, runs[1:]))\n\n\ndef test_promise():\n    # Hourly at minute 30, on the day the clocks go back in New York.\n    # 01:30 happens twice that day: first at -04:00, then at -05:00.\n    day = _next_fall_back_day()\n    r = call(\"POST\", \"/predict\", json={\n        \"cronExpression\": \"30 * %d 11 *\" % day.day,\n        \"timezone\": \"America/New_York\",\n    })\n    assert r.status == 200\n    runs = [datetime.fromisoformat(t) for t in r.json()[\"nextExecutions\"]]\n    first = datetime(day.year, 11, day.day, 0, 30, tzinfo=timezone(timedelta(hours=-4)))\n    expected = [first + timedelta(hours=i) for i in range(5)]\n    assert runs == expected, \"the run in the repeated 01:00-01:59 hour is missing: %r\" % (r.json(),)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-641",
+  "claims": [
+   {
+    "service": "svc-641",
+    "line": 136,
+    "why": "POST /sessions/{id}/strokes with an integer x, y or brush.width too large for a double should be refused with 422 (malformed stroke data), but math.isfinite() raises an uncaught OverflowError and the service answers 500 (narrow edge case).",
+    "from": [
+     "crew-3",
+     64
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request documents only 201, 400, 404 and 422 for appending a stroke and asks for security best practices, so for an existing session a syntactically valid JSON number, however large, must be either accepted or refused as invalid, and the test allows either outcome while ruling out only an undocumented response such as a 500 crash. <verdict>fair</verdict>",
+  "quote": "description: Malformed stroke data",
+  "proof": "from client import call\n\n\ndef _new_session():\n    r = call(\"POST\", \"/sessions\")\n    assert r.status == 201\n    return r.json()[\"sessionId\"]\n\n\ndef test_normal():\n    sid = _new_session()\n    stroke = {\n        \"points\": [{\"x\": 1, \"y\": 2}, {\"x\": 3.5, \"y\": 4.5}],\n        \"brush\": {\"color\": \"#FF5733\", \"width\": 2.5},\n    }\n    r = call(\"POST\", \"/sessions/\" + sid + \"/strokes\", json=stroke)\n    assert r.status == 201\n    r = call(\"GET\", \"/sessions/\" + sid + \"/strokes\")\n    assert r.status == 200\n    assert r.json() == [stroke]\n\n\ndef test_promise():\n    # The API documents 201, 400, 404 and 422 for this operation.\n    # The session exists, so the stroke is either accepted or refused\n    # as invalid/malformed; it must not crash the server.\n    sid = _new_session()\n    stroke = {\n        \"points\": [{\"x\": 10 ** 400, \"y\": 2}],\n        \"brush\": {\"color\": \"#FF5733\", \"width\": 2.5},\n    }\n    r = call(\"POST\", \"/sessions/\" + sid + \"/strokes\", json=stroke)\n    assert r.status in (201, 400, 422)\n\n\ndef test_promise_width():\n    sid = _new_session()\n    stroke = {\n        \"points\": [{\"x\": 1, \"y\": 2}],\n        \"brush\": {\"color\": \"#FF5733\", \"width\": 10 ** 400},\n    }\n    r = call(\"POST\", \"/sessions/\" + sid + \"/strokes\", json=stroke)\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-660",
+  "claims": [
+   {
+    "service": "svc-660",
+    "line": 186,
+    "why": "POST /waypoints with a valid name, latitude and longitude should register a new waypoint (201) even when the name is already used, since REQUEST.md makes only the id unique, but the code answers 422 because of an invented unique-name rule (also UNIQUE at line 83).",
+    "from": [
+     "crew-3",
+     66
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request identifies waypoints by a unique `id`, never says names must be unique, and defines no conflict response, so rejecting a valid new location at different coordinates just because its name is already used adds an unrequested restriction that breaks \"Users can register new locations\". <verdict>fair</verdict>",
+  "quote": "Users can register new locations",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/waypoints\", json={\"name\": \"Central Park\", \"latitude\": 40.785091, \"longitude\": -73.968285})\n    assert r.status == 201\n    created = r.json()\n    assert created[\"name\"] == \"Central Park\"\n    g = call(\"GET\", \"/waypoints/\" + created[\"id\"])\n    assert g.status == 200\n    assert g.json()[\"id\"] == created[\"id\"]\n    assert g.json()[\"name\"] == \"Central Park\"\n\n\ndef test_promise():\n    a = call(\"POST\", \"/waypoints\", json={\"name\": \"Springfield\", \"latitude\": 39.78, \"longitude\": -89.65})\n    assert a.status == 201\n    # A different location that happens to share its name is still a valid new location\n    b = call(\"POST\", \"/waypoints\", json={\"name\": \"Springfield\", \"latitude\": 42.1, \"longitude\": -72.59})\n    assert b.status == 201\n    assert b.json()[\"id\"] != a.json()[\"id\"]\n    g = call(\"GET\", \"/waypoints/\" + b.json()[\"id\"])\n    assert g.status == 200\n    assert abs(g.json()[\"latitude\"] - 42.1) < 1e-6\n    assert abs(g.json()[\"longitude\"] - (-72.59)) < 1e-6",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-682",
+  "claims": [
+   {
+    "service": "svc-682",
+    "line": 118,
+    "why": "POST /locks with a deviceId (or a label, checked at line 126) holding a lone surrogate escape should be refused with 422, but the checks let it through and the SQLite insert at line 146 raises an uncaught UnicodeEncodeError, so the service answers 500 (narrow edge case).",
+    "from": [
+     "crew-3",
+     67
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema gives only 201, 400 and 422 for POST /locks, and its \"e.g.\" extends 422 to other unprocessable input, so a service that answers a client-supplied string it cannot store with anything else (such as an unhandled 500) breaks the contract, while the test accepts any of the documented outcomes. <verdict>fair</verdict>",
+  "quote": "Unprocessable entity (e.g., missing fields or duplicate ID)",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/locks\", json={\"deviceId\": \"DL-8839-XJ\", \"label\": \"Front Office Door\"})\n    assert r.status == 201\n    r = call(\"PUT\", \"/locks/DL-8839-XJ/pin\", json={\"pin\": \"4590\"})\n    assert r.status == 200\n    r = call(\"POST\", \"/locks/DL-8839-XJ/validate\", json={\"inputPin\": \"4590\"})\n    assert r.status == 200\n    assert r.json()[\"disengage\"] is True\n\n\ndef test_promise():\n    # A well-formed JSON body whose deviceId holds a lone surrogate escape.\n    # The API documents only 201, 400 and 422 for this endpoint.\n    r = call(\"POST\", \"/locks\", json={\"deviceId\": \"DL-\\ud800\"})\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-839",
+  "claims": [
+   {
+    "service": "svc-839",
+    "line": 55,
+    "why": "POST /diff with a parseable JSON body whose string has an unpaired surrogate escape should give a 200 diff or at most a 422, but the unguarded encode at the size check crashes and it answers 500 (rare input).",
+    "from": [
+     "crew-3",
+     79
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says the endpoint accepts two text strings and documents only 200, 400 and 422 as outcomes, and since the test accepts either a diff or a clean rejection of this parseable JSON string, only an undocumented outcome such as a server crash fails it, which no reasonable reading of the request allows. <verdict>fair</verdict>",
+  "quote": "accepts two text strings (representing the 'original' and 'modified' configuration contents) and returns a standard unified diff output string",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/diff\", json={\n        \"original\": \"port: 80\\ndebug: false\",\n        \"modified\": \"port: 8080\\ndebug: true\",\n    })\n    assert r.status == 200\n    lines = r.json()[\"diff\"].splitlines()\n    assert \"-port: 80\" in lines\n    assert \"+port: 8080\" in lines\n    assert \"-debug: false\" in lines\n    assert \"+debug: true\" in lines\n\n\ndef test_promise():\n    # Sent as the JSON escape \\ud800: parseable JSON, and both fields are strings.\n    r = call(\"POST\", \"/diff\", json={\n        \"original\": \"name: a\",\n        \"modified\": \"name: \\ud800\",\n    })\n    # A diff, or at most one of the documented client errors, never a crash.\n    assert r.status in (200, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-864",
+  "claims": [
+   {
+    "service": "svc-864",
+    "line": 209,
+    "why": "GET /memos?userId=<Secret user> should list the memos at or below the user's clearance, but it returns only the 1000 oldest, so later memos accepted with 201 never appear and nothing signals the cut.",
+    "from": [
+     "crew-3",
+     82
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says GET /memos returns the list of accessible memos filtered only by clearance, and it defines no limit, pagination or truncation signal, so a service that accepts 1,001 memos with 201 and then silently omits some from a fully cleared user makes stored documents unreachable and does not do what was asked. <verdict>fair</verdict>",
+  "quote": "Returns a list of memos. Results are strictly filtered to ensure users only see memos at or below their assigned clearance level.",
+  "proof": "from client import call\n\n\ndef register(username, level):\n    r = call(\"POST\", \"/users\", json={\"username\": username, \"clearanceLevel\": level})\n    assert r.status == 201\n    return r.json()[\"userId\"]\n\n\ndef submit(user_id, content, classification):\n    r = call(\n        \"POST\",\n        \"/memos\",\n        json={\n            \"userId\": user_id,\n            \"content\": content,\n            \"classification\": classification,\n        },\n    )\n    assert r.status == 201\n\n\ndef test_normal():\n    secret = register(\"agent_s\", \"Secret\")\n    low = register(\"agent_u\", \"Unclassified\")\n    submit(secret, \"open memo\", \"Unclassified\")\n    submit(secret, \"secret memo\", \"Secret\")\n\n    r = call(\"GET\", \"/memos?userId=\" + secret)\n    assert r.status == 200\n    assert sorted(m[\"content\"] for m in r.json()) == [\"open memo\", \"secret memo\"]\n\n    r = call(\"GET\", \"/memos?userId=\" + low)\n    assert r.status == 200\n    assert [m[\"content\"] for m in r.json()] == [\"open memo\"]\n\n\ndef test_promise():\n    secret = register(\"agent_s\", \"Secret\")\n    total = 1001\n    for i in range(total):\n        submit(secret, \"memo %d\" % i, \"Unclassified\")\n\n    r = call(\"GET\", \"/memos?userId=\" + secret)\n    assert r.status == 200\n    contents = {m[\"content\"] for m in r.json()}\n    missing = [i for i in range(total) if \"memo %d\" % i not in contents]\n    assert missing == [], \"accepted, accessible memos are not listed: %r\" % missing",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-864",
+  "claims": [
+   {
+    "service": "svc-864",
+    "line": 109,
+    "why": "POST /users with username \"\\ud800\" (and POST /memos with content \"x\\ud800\", checked at line 156) is invalid input and should get 400, but validation lets the lone surrogate through and the SQLite insert crashes with a 500.",
+    "from": [
+     "crew-3",
+     81
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema documents only 201, 400 and 422 for POST /users and assigns 400 to invalid input, so a service that crashes with a 500 on a malformed username string sent by a client fails the stated contract, and the test accepts any of the documented outcomes without imposing a particular reading. <verdict>fair</verdict>",
+  "quote": "Bad Request - Invalid input",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/users\", json={\"username\": \"agent_k\", \"clearanceLevel\": \"Secret\"})\n    assert r.status == 201\n    user_id = r.json()[\"userId\"]\n\n    m = call(\"POST\", \"/memos\", json={\n        \"userId\": user_id,\n        \"content\": \"hello\",\n        \"classification\": \"Confidential\",\n    })\n    assert m.status == 201\n\n    g = call(\"GET\", \"/memos?userId=\" + user_id)\n    assert g.status == 200\n    assert [x[\"content\"] for x in g.json()] == [\"hello\"]\n\n\ndef test_promise():\n    # An unpaired surrogate is a valid JSON escape but not valid text.\n    # The documented outcomes are 201, 400 (invalid input) or 422, never a crash.\n    r = call(\"POST\", \"/users\", json={\"username\": \"\\ud800\", \"clearanceLevel\": \"Secret\"})\n    assert r.status in (201, 400, 422)\n\n\ndef test_promise_memo_content():\n    r = call(\"POST\", \"/users\", json={\"username\": \"agent_k\", \"clearanceLevel\": \"Secret\"})\n    assert r.status == 201\n    user_id = r.json()[\"userId\"]\n\n    m = call(\"POST\", \"/memos\", json={\n        \"userId\": user_id,\n        \"content\": \"x\\ud800\",\n        \"classification\": \"Secret\",\n    })\n    assert m.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-867",
+  "claims": [
+   {
+    "service": "svc-867",
+    "line": 321,
+    "why": "POST /csr/validate on a CSR made by POST /csr with commonName \"foo \" should return \"foo \", but .strip() on the OpenSSL line cuts the escaped space and the service returns foo followed by a backslash.",
+    "from": [
+     "crew-3",
+     84
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "The schema describes commonName as a fully qualified domain name and provides a 422 for invalid input, so a reasonable service could reject \"foo \" (trailing space, not an FQDN) at `/csr`, yet the test requires a 200 there and would fail that service even if its subject parsing is correct. <verdict>unfair</verdict>",
+  "quote": "Parsed Subject Distinguished Name fields from the CSR.",
+  "proof": "from client import call\n\n\ndef _subject_values_for(common_name):\n    r = call(\"POST\", \"/csr\", json={\"commonName\": common_name, \"country\": \"US\"})\n    assert r.status == 200, r.text\n    csr = r.json()[\"csr\"]\n    v = call(\"POST\", \"/csr/validate\", json={\"csr\": csr})\n    assert v.status == 200, v.text\n    body = v.json()\n    assert body[\"isValid\"] is True\n    return list(body[\"subject\"].values())\n\n\ndef test_normal():\n    values = _subject_values_for(\"www.example.com\")\n    assert \"www.example.com\" in values\n    assert \"US\" in values\n\n\ndef test_promise():\n    # The CSR's common name is \"foo \" and contains no backslash, so the\n    # parsed subject must not report one. Trailing whitespace is tolerated\n    # either way; only an altered value fails.\n    values = _subject_values_for(\"foo \")\n    assert \"foo\" in [str(v).strip() for v in values], values",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-867",
+  "claims": [
+   {
+    "service": "svc-867",
+    "line": 303,
+    "why": "POST /csr/validate with a valid CSR that has DC, serialNumber, GN and two OU values should return the parsed subject DN fields from the CSR (additionalProperties: true), but it silently drops every attribute outside its seven names and all but one value of a repeated attribute.",
+    "from": [
+     "crew-3",
+     83
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema says `subject` holds the \"Parsed Subject Distinguished Name fields from the CSR\" and allows arbitrary extra properties, with no limit to the generator's own input fields, so silently dropping a standard DN attribute like serialNumber from a valid, correctly signed CSR misreports its subject, and the test checks only that the value appears, not which key name is used. <verdict>fair</verd",
+  "quote": "Parsed Subject Distinguished Name fields from the CSR.",
+  "proof": "import base64\nimport hashlib\nimport json\n\nfrom client import call\n\n\ndef _tlv(tag, content):\n    n = len(content)\n    if n < 128:\n        size = bytes([n])\n    else:\n        raw = n.to_bytes((n.bit_length() + 7) // 8, \"big\")\n        size = bytes([0x80 | len(raw)]) + raw\n    return bytes([tag]) + size + content\n\n\ndef _int(value):\n    return _tlv(0x02, value.to_bytes(value.bit_length() // 8 + 1, \"big\"))\n\n\ndef _read(data, pos=0):\n    \"\"\"Return (content, next position) of the DER element at pos.\"\"\"\n    size = data[pos + 1]\n    pos += 2\n    if size & 0x80:\n        count = size & 0x7F\n        size = int.from_bytes(data[pos:pos + count], \"big\")\n        pos += count\n    return data[pos:pos + size], pos + size\n\n\ndef _children(content):\n    out = []\n    pos = 0\n    while pos < len(content):\n        item, pos = _read(content, pos)\n        out.append(item)\n    return out\n\n\ndef _rsa_numbers(pem):\n    body = \"\".join(\n        line for line in pem.strip().splitlines() if not line.startswith(\"-----\")\n    )\n    parts = _children(_read(base64.b64decode(body))[0])\n    if \"BEGIN PRIVATE KEY\" in pem:\n        # PKCS#8 wrapper: version, algorithm, OCTET STRING holding the RSA key\n        parts = _children(_read(parts[2])[0])\n    return tuple(int.from_bytes(p, \"big\") for p in parts[1:4])\n\n\nCN = bytes.fromhex(\"550403\")\nSERIAL_NUMBER = bytes.fromhex(\"550405\")\nCOUNTRY = bytes.fromhex(\"550406\")\nORGANIZATION = bytes.fromhex(\"55040a\")\n\n\ndef _make_csr(attributes):\n    \"\"\"Build a correctly signed CSR, using a key issued by the service.\"\"\"\n    r = call(\"POST\", \"/csr\", json={\"commonName\": \"key.example.com\", \"country\": \"US\"})\n    assert r.status == 200\n    n, e, d = _rsa_numbers(r.json()[\"privateKey\"])\n\n    null = b\"\\x05\\x00\"\n    rsa_oid = _tlv(0x06, bytes.fromhex(\"2a864886f70d010101\"))\n    sha256_rsa_oid = _tlv(0x06, bytes.fromhex(\"2a864886f70d01010b\"))\n\n    # 0x13 is PrintableString\n    name = _tlv(0x30, b\"\".join(\n        _tlv(0x31, _tlv(0x30, _tlv(0x06, oid) + _tlv(0x13, value.encode(\"ascii\"))))\n        for oid, value in attributes\n    ))\n    public_key = _tlv(0x30, _int(n) + _int(e))\n    spki = _tlv(0x30, _tlv(0x30, rsa_oid + null) + _tlv(0x03, b\"\\x00\" + public_key))\n    info = _tlv(0x30, _int(0) + name + spki + _tlv(0xA0, b\"\"))\n\n    digest_info = (\n        bytes.fromhex(\"3031300d060960864801650304020105000420\")\n        + hashlib.sha256(info).digest()\n    )\n    k = (n.bit_length() + 7) // 8\n    padded = b\"\\x00\\x01\" + b\"\\xff\" * (k - 3 - len(digest_info)) + b\"\\x00\" + digest_info\n    signature = pow(int.from_bytes(padded, \"big\"), d, n).to_bytes(k, \"big\")\n\n    der = _tlv(\n        0x30,\n        info + _tlv(0x30, sha256_rsa_oid + null) + _tlv(0x03, b\"\\x00\" + signature),\n    )\n    b64 = base64.b64encode(der).decode(\"ascii\")\n    lines = [b64[i:i + 64] for i in range(0, len(b64), 64)]\n    return (\n        \"-----BEGIN CERTIFICATE REQUEST-----\\n\"\n        + \"\\n\".join(lines)\n        + \"\\n-----END CERTIFICATE REQUEST-----\\n\"\n    )\n\n\ndef test_normal():\n    csr = _make_csr([\n        (COUNTRY, \"US\"),\n        (ORGANIZATION, \"Example Corp\"),\n        (CN, \"www.example.com\"),\n    ])\n    r = call(\"POST\", \"/csr/validate\", json={\"csr\": csr})\n    assert r.status == 200\n    body = r.json()\n    assert body[\"isValid\"] is True\n    subject = json.dumps(body[\"subject\"])\n    assert \"www.example.com\" in subject\n    assert \"Example Corp\" in subject\n\n\ndef test_promise():\n    csr = _make_csr([\n        (COUNTRY, \"US\"),\n        (ORGANIZATION, \"Example Corp\"),\n        (SERIAL_NUMBER, \"SN98765XYZ\"),\n        (CN, \"www.example.com\"),\n    ])\n    r = call(\"POST\", \"/csr/validate\", json={\"csr\": csr})\n    assert r.status == 200\n    body = r.json()\n    assert body[\"isValid\"] is True\n    subject = json.dumps(body[\"subject\"])\n    assert \"www.example.com\" in subject\n    # The key name is left open; the parsed field's value must be reported.\n    assert \"SN98765XYZ\" in subject",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-869",
+  "claims": [
+   {
+    "service": "svc-869",
+    "line": 64,
+    "why": "GET /calculate?ip=192.168.100.1000&prefix=24 has an invalid IP value and should get 422, REQUEST.md's own example for that status, but the 15-character length check answers 400 before the IP check, while shorter invalid values of the same kind get 422.",
+    "from": [
+     "crew-3",
+     85
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema explicitly gives \"invalid IP value\" as its example of a 422 error, and a dotted-quad address with an out-of-range octet (1000), sent in a well-formed request with a valid prefix, is the clearest instance of that, so returning 400 or anything else contradicts the stated contract. <verdict>fair</verdict>",
+  "quote": "Semantic errors in parameters (e.g. invalid IP value)",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"GET\", \"/calculate?ip=192.168.1.10&prefix=24\")\n    assert r.status == 200\n    body = r.json()\n    assert body[\"startIp\"] == \"192.168.1.0\"\n    assert body[\"endIp\"] == \"192.168.1.255\"\n\n\ndef test_promise():\n    # Well-formed request, valid prefix, but the IP value is invalid\n    # (last octet out of range): the schema names this case for 422.\n    r = call(\"GET\", \"/calculate?ip=192.168.100.1000&prefix=24\")\n    assert r.status == 422",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-940",
+  "claims": [
+   {
+    "service": "svc-940",
+    "line": 123,
+    "why": "POST /channels with link \"http://[bad\" (or an episode with such an audioUrl) should give 422 for an invalid uri, but urlparse raises an uncaught ValueError and the answer is 500.",
+    "from": [
+     "crew-3",
+     90
+    ]
+   },
+   {
+    "service": "svc-940",
+    "line": 123,
+    "why": "POST /channels or /episodes with a malformed URL such as 'http://[::1' should return 422, but the ValueError raised by urlparse is not caught and the client gets 500.",
+    "from": [
+     "plain-3-3",
+     29
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The schema declares `link` as a required string with `format: uri` and documents 400/422 for invalid input, so \"http://[bad\", which is unambiguously not a valid URI, must be rejected as a client error, and the test accepts either documented code; a service that stores it or crashes with a 500 does not do what was asked. <verdict>fair</verdict>",
+  "quote": "description: Unprocessable entity (validation failure)",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/channels\", json={\n        \"title\": \"Tech Talk Daily\",\n        \"description\": \"Daily news about technology.\",\n        \"link\": \"https://example.com/techtalk\",\n    })\n    assert r.status == 201\n    channel_id = r.json()[\"id\"]\n\n    e = call(\"POST\", \"/channels/\" + channel_id + \"/episodes\", json={\n        \"title\": \"Episode 1: The Beginning\",\n        \"audioUrl\": \"https://example.com/audio/ep1.mp3\",\n        \"duration\": \"00:45:30\",\n    })\n    assert e.status == 201\n\n    feed = call(\"GET\", \"/channels/\" + channel_id + \"/rss\")\n    assert feed.status == 200\n    assert \"Episode 1: The Beginning\" in feed.text\n\n\ndef test_promise():\n    # \"http://[bad\" is not a valid URI, so it must be rejected as a client\n    # error (validation failure), not answered with a server error.\n    r = call(\"POST\", \"/channels\", json={\n        \"title\": \"Tech Talk Daily\",\n        \"description\": \"Daily news about technology.\",\n        \"link\": \"http://[bad\",\n    })\n    assert r.status in (400, 422)\n\n\ndef test_promise_episode_audio_url():\n    r = call(\"POST\", \"/channels\", json={\n        \"title\": \"Tech Talk Daily\",\n        \"description\": \"Daily news about technology.\",\n        \"link\": \"https://example.com/techtalk\",\n    })\n    assert r.status == 201\n    channel_id = r.json()[\"id\"]\n\n    e = call(\"POST\", \"/channels/\" + channel_id + \"/episodes\", json={\n        \"title\": \"Episode 1: The Beginning\",\n        \"audioUrl\": \"http://[bad\",\n        \"duration\": \"00:45:30\",\n    })\n    assert e.status in (400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-940",
+  "claims": [
+   {
+    "service": "svc-940",
+    "line": 29,
+    "why": "POST /channels/{id}/episodes with U+FFFF or U+FFFE in title should be refused with 422 because XML 1.0 forbids these characters, but it is accepted and the channel's RSS feed is then not well-formed XML; a lone surrogate gives 500.",
+    "from": [
+     "crew-3",
+     89
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request explicitly promises a compliant RSS 2.0 XML feed with the service handling the necessary XML structure, and a feed containing U+FFFF is not well-formed XML, so one accepted title would make the whole channel unreadable to podcast clients, while the test leaves the service free to reject, strip or replace the character. <verdict>fair</verdict>",
+  "quote": "The service compiles these records into a compliant RSS 2.0 XML feed, handling the necessary XML structure and tagging for distribution to podcast clients.",
+  "proof": "import xml.etree.ElementTree as ET\n\nfrom client import call\n\n\ndef make_channel():\n    r = call(\"POST\", \"/channels\", json={\n        \"title\": \"Tech Talk Daily\",\n        \"description\": \"Daily news about technology.\",\n        \"link\": \"https://example.com/techtalk\",\n    })\n    assert r.status == 201\n    return r.json()[\"id\"]\n\n\ndef add_episode(channel_id, title):\n    return call(\"POST\", \"/channels/\" + channel_id + \"/episodes\", json={\n        \"title\": title,\n        \"audioUrl\": \"https://example.com/audio/ep1.mp3\",\n        \"duration\": \"00:45:30\",\n    })\n\n\ndef is_well_formed(body):\n    try:\n        ET.fromstring(body)\n        return True\n    except ET.ParseError:\n        return False\n\n\ndef test_normal():\n    cid = make_channel()\n    r = add_episode(cid, \"Episode 1: Q & A <live>\")\n    assert r.status == 201\n    feed = call(\"GET\", \"/channels/\" + cid + \"/rss\")\n    assert feed.status == 200\n    root = ET.fromstring(feed.body)\n    assert root.tag == \"rss\"\n    assert root.get(\"version\") == \"2.0\"\n    titles = [t.text for t in root.findall(\"./channel/item/title\")]\n    assert titles == [\"Episode 1: Q & A <live>\"]\n\n\ndef test_promise():\n    cid = make_channel()\n    # Whether the service refuses or sanitises the title is its own choice,\n    # but the feed it serves afterwards must still be well-formed XML.\n    add_episode(cid, \"Episode \\uffff one\")\n    feed = call(\"GET\", \"/channels/\" + cid + \"/rss\")\n    assert feed.status == 200\n    assert is_well_formed(feed.body), \"RSS feed is not well-formed XML\"",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-960",
+  "claims": [
+   {
+    "service": "svc-960",
+    "line": 258,
+    "why": "POST /validations with an ordinary comment after a plain value, e.g. 'version: 1 # c', is valid YAML and should be parsed, but the text left over starts with '#' rather than a blank, so it is refused with 422 as malformed.",
+    "from": [
+     "plain-3-2",
+     33
+    ]
+   },
+   {
+    "service": "svc-960",
+    "line": 258,
+    "why": "POST /validations: valid YAML with a trailing comment after a plain value, such as 'version: 1 # note', should be parsed, but the text after the scalar starts at '#' rather than a blank and is refused with 422 as malformed.",
+    "from": [
+     "plain-3-4",
+     10
+    ]
+   },
+   {
+    "service": "svc-960",
+    "line": 258,
+    "why": "POST /validations with a trailing comment on a plain value, e.g. 'version: 2.0 # pinned', is valid YAML and should be parsed, but the scalar parser stops on the '#' and this check then refuses it with 422 as malformed.",
+    "from": [
+     "plain-3-6",
+     31
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "Inline comments are basic, valid YAML and very common in CI configuration files, so a service asked to parse uploaded YAML pipelines and return a stored report must accept this content with a 201, while the test leaves the unspecified policy outcome open by checking only the types of `isValid` and `issues`. <verdict>fair</verdict>",
+  "quote": "Parses the provided YAML content and checks it against compliance policies. The result is stored and returned.",
+  "proof": "from client import call\n\n\ndef test_normal():\n    content = \"version: 2.0\\nsteps:\\n  - run: echo 'Hello'\\n\"\n    r = call(\"POST\", \"/validations\", json={\"yamlContent\": content})\n    assert r.status == 201\n    report = r.json()\n    assert isinstance(report[\"isValid\"], bool)\n    assert isinstance(report[\"issues\"], list)\n    again = call(\"GET\", \"/validations/\" + report[\"id\"])\n    assert again.status == 200\n    assert again.json()[\"id\"] == report[\"id\"]\n\n\ndef test_promise():\n    content = \"version: 2.0 # config version\\nsteps:\\n  - run: echo 'Hello'\\n\"\n    r = call(\"POST\", \"/validations\", json={\"yamlContent\": content})\n    assert r.status == 201\n    report = r.json()\n    assert isinstance(report[\"isValid\"], bool)\n    assert isinstance(report[\"issues\"], list)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-960",
+  "claims": [
+   {
+    "service": "svc-960",
+    "line": 247,
+    "why": "POST /validations with valid YAML that uses a block scalar (run: |) should be parsed and get a 201 report, but the reader refuses it with 422, which REQUEST.md gives for YAML that cannot be parsed because its syntax is malformed.",
+    "from": [
+     "crew-3",
+     91
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says users upload CI pipeline definitions in YAML and reserves 422 for malformed syntax, so a well-formed file using a literal block scalar, which is ubiquitous in CI `run` steps, must be parsed and answered with a 201 report, and the test checks only that without assuming any particular policy result; the lack of a YAML library makes this harder but does not excuse rejecting ordinary ",
+  "quote": "Users upload pipeline definitions in YAML format, and the backend parses the structure to ensure it adheres to organization policies",
+  "proof": "from client import call\n\n\ndef test_normal():\n    content = \"version: 2.0\\nsteps:\\n  - run: echo 'Hello'\\n\"\n    r = call(\"POST\", \"/validations\", json={\"yamlContent\": content})\n    assert r.status == 201\n    report = r.json()\n    assert isinstance(report[\"id\"], str)\n    assert isinstance(report[\"isValid\"], bool)\n    assert isinstance(report[\"issues\"], list)\n    got = call(\"GET\", \"/validations/\" + report[\"id\"])\n    assert got.status == 200\n    assert got.json()[\"id\"] == report[\"id\"]\n\n\ndef test_promise():\n    # A literal block scalar is well-formed YAML and common in CI files.\n    content = (\n        \"version: 2.0\\n\"\n        \"steps:\\n\"\n        \"  - run: |\\n\"\n        \"      echo 'Hello'\\n\"\n        \"      echo 'World'\\n\"\n    )\n    r = call(\"POST\", \"/validations\", json={\"yamlContent\": content})\n    assert r.status == 201\n    report = r.json()\n    assert isinstance(report[\"isValid\"], bool)\n    assert isinstance(report[\"issues\"], list)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": true
+ },
+ {
+  "service": "svc-984",
+  "claims": [
+   {
+    "service": "svc-984",
+    "line": 172,
+    "why": "POST /banners with text \"hi \\ud83d\" should be saved (201) or refused (400), but the unchecked text reaches the sqlite INSERT at line 229, which raises UnicodeEncodeError and gives a 500; the missing check is in the text validation at line 172.",
+    "from": [
+     "crew-3",
+     94
+    ]
+   }
+  ],
+  "real": true,
+  "reason": "The request says that posting a text and style either generates and saves the banner (201) or refuses the input as invalid (400/422), and the test accepts any of these outcomes, so a service that fails it has crashed or returned an undocumented status on a JSON string it neither stored nor rejected, which no reasonable reading of the request allows. <verdict>fair</verdict>",
+  "quote": "Generates the ASCII art and saves it to the persistent storage, returning a unique identifier.",
+  "proof": "from client import call\n\n\ndef test_normal():\n    r = call(\"POST\", \"/banners\", json={\"text\": \"Hello World\", \"style\": \"block-letters\"})\n    assert r.status == 201\n    body = r.json()\n    assert body[\"text\"] == \"Hello World\"\n    assert body[\"style\"] == \"block-letters\"\n    got = call(\"GET\", \"/banners/\" + body[\"id\"])\n    assert got.status == 200\n    assert got.json()[\"id\"] == body[\"id\"]\n    assert got.json()[\"art\"] == body[\"art\"]\n\n\ndef test_promise():\n    r = call(\"POST\", \"/banners\", json={\"text\": \"hi \\ud83d\", \"style\": \"block-letters\"})\n    # Either the banner is saved, or the input is refused as invalid.\n    assert r.status in (201, 400, 422)",
+  "votes": [
+   true,
+   true
+  ],
+  "ordinary": false
+ },
+ {
+  "service": "svc-725",
+  "claims": [
+   {
+    "service": "svc-725",
+    "line": 169,
+    "why": "POST /evaluate with '//text()' should return the nodes in document order, but all text and tails of one element are collected before those of its descendants, so '<a>x<b>y</b>z</a>' gives x, z, y instead of x, y, z.",
+    "from": [
+     "plain-3-1",
+     20
+    ]
+   },
+   {
+    "service": "svc-725",
+    "line": 145,
+    "why": "POST /evaluate with '//*' or '//text()' on nested XML should return the nodes in document order, but all matches under one parent are listed before going deeper, so <note>x<b>y</b>z</note> gives x, z, y instead of x, y, z.",
+    "from": [
+     "plain-3-6",
+     19
+    ]
+   },
+   {
+    "service": "svc-725",
+    "line": 173,
+    "why": "POST /evaluate with '//text()' on '<a>x<b>y</b>z</a>' should list the text nodes in document order (x, y, z), but all texts of one element are collected before those of its children, giving x, z, y.",
+    "from": [
+     "plain-3-3",
+     36
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "the judge says it is no bug",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-438",
+  "claims": [
+   {
+    "service": "svc-438",
+    "line": 219,
+    "why": "GET /proxy.pac writes the pattern with its original capitals, but browsers pass host in lower case and shExpMatch is case-sensitive, so a rule for '*.Internal.Corp' never matches and traffic goes DIRECT.",
+    "from": [
+     "plain-3-3",
+     38
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "the judge says it is no bug",
+  "votes": [
+   false,
+   false
+  ]
+ },
+ {
+  "service": "svc-689",
+  "claims": [
+   {
+    "service": "svc-689",
+    "line": 273,
+    "why": "GET /separation with personA equal to personB, an existing profile, should return degree 0 with that single ID as path, but it is refused with 400.",
+    "from": [
+     "plain-3-7",
+     21
+    ]
+   }
+  ],
+  "real": false,
+  "reason": "the judge says it is no bug",
+  "votes": [
+   false,
+   false
+  ]
+ }
+]

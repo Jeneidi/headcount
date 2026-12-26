@@ -1,7 +1,8 @@
-"""Fill site/template.html from bench/results.json, bench/unseen_results.json and site/copy.json into site/index.html.
+"""Fill site/template.html from the results files in bench/ and hunt/ and site/copy.json into site/index.html.
 
-Every score and audit cost comes from the results file.
+Every score and audit cost comes from a results file.
 """
+import csv
 import json
 import math
 import re
@@ -10,6 +11,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 R = json.loads((HERE.parent / "bench/results.json").read_text())
 R2 = json.loads((HERE.parent / "bench/unseen_results.json").read_text())
+R3 = json.loads((HERE.parent / "bench/fresh_results.json").read_text())
+HUNT = json.loads((HERE.parent / "hunt/results.json").read_text())
+EXTRA = json.loads((HERE.parent / "hunt/extra_results.json").read_text())["extra round alone"]["ordinary"]
 COPY = json.loads((HERE / "copy.json").read_text())
 HIRES = {"no_pm": "Product manager", "no_architect": "Software architect", "no_qa": "QA tester", "no_reviewer": "Code reviewer"}
 METRIC = "safe"
@@ -54,6 +58,28 @@ def bars(names: dict, R: dict) -> str:
         for a, (name, cls) in names.items()) + "</ul>"
 
 
+THIRD = {"solo": ("One agent, same money", "lead-bar"), "one_shot": ("One agent, first try", ""), "guarded": ("The new team", ""), "team": ("The first team", ""),
+         "plain": ("The same AI, no rules", "")}
+# Kinds of app in the second audit whose attack punishes what the request asks for, by a check made after the fact
+DOUBTFUL = {"EmailTemplatePreview", "PollBoard_Room_BasedPollswithHTMLExport", "TemplateForge", "UnitForge_CustomUnitConversionRegistry"}
+
+
+def hunt() -> str:
+    crew, plain = HUNT["sides"]["crew"], HUNT["sides"]["plain, same money"]
+    rounds = [("Round 1", crew[0]["ordinary"], plain[0]["ordinary"], ""), ("Round 2", crew[1]["ordinary"], plain[1]["ordinary"], "stopped halfway by my time limit"),
+              ("Round 3", int(EXTRA["mean"]["crew"]), int(EXTRA["mean"]["plain, same money"]), "")]
+    top = max(max(a, b) for _, a, b, _ in rounds)
+    row = lambda name, small, n, cls: f'<li class="{cls}"><div>{name}<small>{small}</small></div><span><i style="--w:{100 * n / top:.1f}%"></i></span><strong>{n}</strong></li>'
+    return '<ul class="bars">' + "".join(
+        row("The team", f"{r}, {note}" if note else r + (", added later" if r == "Round 3" else ""), a, "lead-bar") + row("One agent, same money", r + (", added later" if r == "Round 3" else ""), b, "") for r, a, b, note in rounds) + "</ul>"
+
+
+def fair(arm: str) -> str:
+    """Second audit, with the attack left out for the doubtful kinds."""
+    rows = [r for r in csv.DictReader((HERE.parent / "bench/unseen_grades.csv").open()) if r["team"] == arm]
+    return f"{math.floor(100 * sum(r['works'] == '1' and (r['safe'] == '1' or r['app'] in DOUBTFUL) for r in rows) / len(rows) + 0.5)}%"
+
+
 def main() -> None:
     html = (HERE / "template.html").read_text()
     for key, text in COPY.items():
@@ -61,6 +87,15 @@ def main() -> None:
     html = html.replace("{{PAY}}", payroll()).replace("{{BARS}}", bars(FIRST, R)).replace("{{BARS2}}", bars(SECOND, R2))
     mid, lo, hi = R2["vs_proof"]["team"][METRIC]
     html = html.replace("{{DIFF2}}", f"{points(mid)} points, 95% interval {points(lo)} to {points(hi)}")
+    third, spread = R3["arms"], lambda d: f"{d[0]:+.0f} bugs, 95% interval {d[1]:+.1f} to {d[2]:+.1f}".replace("-", "−")
+    count = lambda arm, m: round(third[arm]["runs"] * third[arm][m][0])
+    mid, lo, hi = R3["vs_guarded"]["solo"][METRIC]
+    for key, text in {"HUNT": hunt(), "BARS3": bars(THIRD, R3), "BAD3": f"{count('guarded', 'bad')} against {count('team', 'bad')} out of {third['team']['runs']}",
+                      "REFUSED3": str(third["guarded"]["runs"] - count("guarded", "shipped")), "DIFF3": f"{points(mid)} points, 95% interval {points(lo)} to {points(hi)}",
+                      "FAIR_TEAM": fair("team"), "FAIR_SOLO": fair("solo"), "HUNT_DIFF": spread(HUNT["crew_minus"]["ordinary"]["plain, same money"]).replace(" bugs,", ","),
+                      "EXTRA_DIFF": spread(EXTRA["crew_minus"]["plain, same money"]).replace(" bugs,", ","),
+                      "BRIEFED": f"{min(x := [r['ordinary'] for r in HUNT['sides']['briefed']] + [int(EXTRA['mean']['briefed'])])} to {max(x)}"}.items():
+        html = html.replace("{{" + key + "}}", text)
     for a, r in R["arms"].items():  # {{team.safe}} is a percentage, {{team.cost}} is cents
         for m in ("works", "safe"):
             html = html.replace(f"{{{{{a}.{m}}}}}", f"{100 * r[m][0]:.0f}%")

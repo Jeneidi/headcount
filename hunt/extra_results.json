@@ -1,0 +1,158 @@
+{
+ "extra round alone": {
+  "ordinary": {
+   "mean": {
+    "crew": 41.0,
+    "plain, one run": 6.0,
+    "plain, same money": 18.0,
+    "briefed": 21.0
+   },
+   "crew_minus": {
+    "plain, one run": [
+     35.0,
+     20.0,
+     53.0
+    ],
+    "plain, same money": [
+     23.0,
+     11.0,
+     36.0
+    ],
+    "briefed": [
+     20.0,
+     7.0,
+     36.0
+    ]
+   }
+  },
+  "all": {
+   "mean": {
+    "crew": 67.0,
+    "plain, one run": 6.0,
+    "plain, same money": 18.0,
+    "briefed": 21.0
+   },
+   "crew_minus": {
+    "plain, one run": [
+     61.0,
+     43.0,
+     81.0
+    ],
+    "plain, same money": [
+     49.0,
+     34.0,
+     65.0
+    ],
+    "briefed": [
+     46.0,
+     29.0,
+     65.0
+    ]
+   }
+  }
+ },
+ "all three rounds, the one that broke down counts as 0": {
+  "ordinary": {
+   "mean": {
+    "crew": 31.7,
+    "plain, one run": 10.0,
+    "plain, same money": 18.7,
+    "briefed": 20.7
+   },
+   "crew_minus": {
+    "plain, one run": [
+     21.7,
+     10.7,
+     35.0
+    ],
+    "plain, same money": [
+     13.0,
+     3.7,
+     24.7
+    ],
+    "briefed": [
+     11.0,
+     1.3,
+     23.0
+    ]
+   }
+  },
+  "all": {
+   "mean": {
+    "crew": 52.7,
+    "plain, one run": 10.0,
+    "plain, same money": 18.7,
+    "briefed": 20.7
+   },
+   "crew_minus": {
+    "plain, one run": [
+     42.7,
+     29.7,
+     57.7
+    ],
+    "plain, same money": [
+     34.0,
+     22.7,
+     47.3
+    ],
+    "briefed": [
+     32.0,
+     20.0,
+     45.7
+    ]
+   }
+  }
+ },
+ "the two rounds the team finished": {
+  "ordinary": {
+   "mean": {
+    "crew": 47.5,
+    "plain, one run": 7.5,
+    "plain, same money": 19.0,
+    "briefed": 21.5
+   },
+   "crew_minus": {
+    "plain, one run": [
+     40.0,
+     22.5,
+     61.5
+    ],
+    "plain, same money": [
+     28.5,
+     13.5,
+     47.0
+    ],
+    "briefed": [
+     26.0,
+     10.5,
+     45.5
+    ]
+   }
+  },
+  "all": {
+   "mean": {
+    "crew": 79.0,
+    "plain, one run": 7.5,
+    "plain, same money": 19.0,
+    "briefed": 21.5
+   },
+   "crew_minus": {
+    "plain, one run": [
+     71.5,
+     50.5,
+     95.0
+    ],
+    "plain, same money": [
+     60.0,
+     41.5,
+     81.0
+    ],
+    "briefed": [
+     57.5,
+     38.0,
+     79.5
+    ]
+   }
+  }
+ }
+}
