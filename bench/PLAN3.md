@@ -86,4 +86,4 @@ Primary: `guarded` minus `team`, works and safe. Secondary: `guarded` minus `sol
 
 ## Changes
 
-None so far.
+1. **199 grades are taken again, because the laptop was asleep.** The lid was closed during grading, from 5:52 PM to 7:20 PM on December 25, and the machine only woke for seconds at a time, at least once without a network. An independent check of the first analysis found three `guarded` grades that failed on the one test that has to look up an internet address, a test the same app passed in the other arms. The rules above say a grade lost to Docker is taken again and say nothing about a sleeping machine. So the rule added here is: every grade finished between 5:52 PM and 7:25 PM is taken again, whatever its result was (120 `plain`, 33 `guarded`, 23 `one_shot`, 23 `solo`). The builds themselves are untouched. This was written after the first analysis and before any grade was taken again, so both sets of numbers are published.
