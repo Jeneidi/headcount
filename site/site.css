@@ -52,7 +52,10 @@ dialog pre { padding: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; fo
 .bars small { display: block; font-weight: 500; font-size: 0.9375rem; }
 .bars span { height: 44px; background: var(--page); }
 .bars span i { display: block; height: 100%; width: var(--w); background: var(--ink); }
-#results .bars:first-of-type li:nth-child(even) { border-top: 0; padding-top: 0; }
+.round { margin-top: clamp(2rem, 4vw, 3rem); }
+.round h4 { margin: 0; font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem); font-weight: 500; line-height: 1.4; } .round h4 b { font-weight: 800; }
+.round .bars { margin-top: 0.9rem; } .round .bars li + li { border-top: 0; padding-top: 0; }
+.bars strong small { margin-top: 0.4rem; font-stretch: 100%; line-height: 1.2; }
 .bars strong { font-size: 4rem; font-stretch: 68%; font-weight: 800; line-height: 0.85; text-align: end; }
 
 .shot { width: min(100%, 21rem); border: var(--rule); }
@@ -79,3 +82,4 @@ dialog pre { padding: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; fo
 .band :is(.bars, .pay) + .prose { margin-top: 1.75rem; }
 .band .prose + .h3 { margin-top: clamp(3rem, 5vw, 4.5rem); }
 @media (max-width: 379px) { .desks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.round + .prose { margin-top: 1.75rem; }

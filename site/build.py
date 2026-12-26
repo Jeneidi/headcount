@@ -66,12 +66,12 @@ DOUBTFUL = {"EmailTemplatePreview", "PollBoard_Room_BasedPollswithHTMLExport", "
 
 def hunt() -> str:
     crew, plain = HUNT["sides"]["crew"], HUNT["sides"]["plain, same money"]
-    rounds = [("Round 1", crew[0]["ordinary"], plain[0]["ordinary"], ""), ("Round 2", crew[1]["ordinary"], plain[1]["ordinary"], "stopped halfway by my time limit"),
-              ("Round 3", int(EXTRA["mean"]["crew"]), int(EXTRA["mean"]["plain, same money"]), "")]
-    top = max(max(a, b) for _, a, b, _ in rounds)
-    row = lambda name, small, n, cls: f'<li class="{cls}"><div>{name}<small>{small}</small></div><span><i style="--w:{100 * n / top:.1f}%"></i></span><strong>{n}</strong></li>'
-    return '<ul class="bars">' + "".join(
-        row("The team", f"{r}, {note}" if note else r + (", added later" if r == "Round 3" else ""), a, "lead-bar") + row("One agent, same money", r + (", added later" if r == "Round 3" else ""), b, "") for r, a, b, note in rounds) + "</ul>"
+    rounds = [("Round 1", crew[0]["ordinary"], plain[0]["ordinary"]), ("Round 2", crew[1]["ordinary"], plain[1]["ordinary"]),
+              ("Round 3, added later", int(EXTRA["mean"]["crew"]), int(EXTRA["mean"]["plain, same money"]))]
+    top = max(max(a, b) for _, a, b in rounds)
+    row = lambda name, n, cls: f'<li class="{cls}"><div>{name}</div><span><i style="--w:{100 * n / top:.1f}%"></i></span><strong>{n}<small>real bugs</small></strong></li>'
+    said = lambda a, b: f"the team found {a} real bugs, one agent found {b}" if a else f"the team was cut off before it could hand anything in, one agent found {b}"
+    return "".join(f'<div class="round"><h4><b>{r}:</b> {said(a, b)}</h4><ul class="bars">{row("The team", a, "lead-bar")}{row("One agent", b, "")}</ul></div>' for r, a, b in rounds)
 
 
 def fair(arm: str) -> str:
