@@ -41,11 +41,16 @@ def line(e: dict) -> str | None:
     return None
 
 
+def plain(text: object) -> str:
+    """A model's words can hold codes that clear or repaint a terminal. Nothing but visible text goes on the screen."""
+    return "".join(c if c.isprintable() else "?" for c in str(text))
+
+
 class LiveLog(EventLog):
     def append(self, type: str, **data) -> dict:
         event = super().append(type, **data)
         if text := line(event):
-            print(text, flush=True)
+            print(plain(text), flush=True)
         return event
 
 
@@ -71,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             p.error(f"no log at {a.log}")
         for event in EventLog(a.log).events:  # raises if anyone edited the log
             if text := line(event):
-                print(text)
+                print(plain(text))
         return 0
 
     team = tuple(a.team.split(","))
@@ -80,10 +85,11 @@ def main(argv: list[str] | None = None) -> int:
     if a.deploy and not {"reviewer", "auditor"} & set(team):
         p.error("--deploy needs a reviewer or an auditor on the team")
     model = AnthropicAPI(a.model, *a.api) if a.api else ClaudeCLI(a.model)
-    if (a.out / "log.jsonl").is_symlink():
-        p.error(f"{a.out / 'log.jsonl'} is a link")
+    log = a.out / "log.jsonl"
+    if log.is_symlink() or (log.exists() and log.stat().st_nlink > 1):
+        p.error(f"{log} is a link")
     try:
-        company = Company(LiveLog(a.out / "log.jsonl"), model, Sandbox("headcount-box"), team, a.budget)
+        company = Company(LiveLog(log), model, Sandbox("headcount-box"), team, a.budget)
     except ValueError as e:
         p.error(str(e))
     base, binary = None, {}
@@ -100,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
                 if b"\0" not in data or n.suffix in (".py", ".js", ".html", ".css", ".json", ".sh"):
                     p.error(f"{a.base / n} looks like text but is not UTF-8, so no agent could review it. Convert it first")
                 binary[n.as_posix()] = data
-                print(f"!          no agent reviews {n}")
+                print(plain(f"!          no agent reviews {n}"))
         if not base:
             p.error(f"no files in {a.base}")
     try:

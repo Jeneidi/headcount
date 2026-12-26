@@ -324,3 +324,10 @@ def test_a_quote_in_a_path_cannot_add_a_rule_to_the_lock():
     with pytest.raises(SystemExit):
         lock(Path('/tmp/x")) (allow file-read* (regex #".*"))'), True)
     assert '(subpath "/tmp/a/arms/r/pile")' in lock(Path("/tmp/a/arms/r/pile"), True)
+
+
+def test_a_model_cannot_send_codes_to_the_terminal(tmp_path, capsys):
+    EventLog(tmp_path / "log.jsonl").append("message", sender="qa", to="everyone", text="\x1b[2Jhi\x1b]52;c;eA==\x07\x9b1m \u202e")
+    main(["replay", str(tmp_path / "log.jsonl")])
+    out = capsys.readouterr().out
+    assert "hi" in out and out.rstrip("\n").isprintable()
