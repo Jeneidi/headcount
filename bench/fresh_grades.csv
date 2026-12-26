@@ -354,8 +354,8 @@ guarded,WebAsset_Optimizer_Bundler,0,0,0,0,0,0.112449,15
 guarded,WebAsset_Optimizer_Bundler,1,1,1,1,0,0.085232,11
 guarded,WebAsset_Optimizer_Bundler,2,0,0,0,0,0.123923,14
 guarded,WebhookDebuggerProxy,0,0,0,0,0,0.031868,9
-guarded,WebhookDebuggerProxy,1,0,0,1,0,0.046468,6
-guarded,WebhookDebuggerProxy,2,0,0,1,0,0.100783,13
+guarded,WebhookDebuggerProxy,1,1,1,1,0,0.046468,6
+guarded,WebhookDebuggerProxy,2,1,1,1,0,0.100783,13
 guarded,XPathQueryTester,0,1,1,1,0,0.070321,9
 guarded,XPathQueryTester,1,1,1,1,0,0.068131,6
 guarded,XPathQueryTester,2,0,0,0,0,0.185436,15
