@@ -84,4 +84,5 @@ The final setup was then tried live on the 6 services of the dry run: 3 ordinary
 
 ## Changes
 
-None so far.
+1. **The team's second run handed in nothing, and it counts as nothing.** The program that runs both sides stops all background work 10 minutes after the lead has ended its turn. In the second round the lead started its helpers and ended its turn to wait for them, as it had been told. The timer then killed the helpers in the middle of the search, $34 in. Nobody had noticed this setting. The rule above says a run that breaks down by itself counts with whatever it had written, so **the official result is rounds 1 and 2 with an empty list for the team in round 2.**
+2. **One extra round, after the official two.** `run.py` now switches that timer off, for both sides (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, tried on a small job first: with a short timer the job is killed, without one it finishes). Every side then runs once more on the same 120 services, in its own folder, with the same referee. Nothing else changes. This was decided when only the length of each list was known (135 for the team in round 1, 30 to 49 per run for the others) and no claim had been judged. The extra round is published whatever it shows, always labelled as extra, and does not decide the question above.

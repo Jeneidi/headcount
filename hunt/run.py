@@ -44,6 +44,7 @@ def main() -> int:
     task = Path(sys.argv[3]).read_text() if len(sys.argv) > 3 else (HERE / "TASK.md").read_text() + ("\n" + (HERE / "CREW.md").read_text() if arm == "crew" else "")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "ANTHROPIC"))}  # nothing of the chat that starts this
     env["PATH"] = f"{TOOLS}:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "0"  # or helpers still at work 10 minutes after the lead's last word are killed
     (pile.parent / "tmp").mkdir(exist_ok=True)
     env["TMPDIR"] = str(pile.parent / "tmp")
     claude = "claude"
