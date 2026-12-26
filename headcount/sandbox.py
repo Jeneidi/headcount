@@ -95,29 +95,32 @@ def start():
 for _ in range(100):
     try: desk("GET"); break
     except OSError: time.sleep(0.1)
-up = start()
-report = {"boots": up, "tests": {}, "app_output": output()}
-if up and os.path.exists("/tmp/src/test_app.py"):
-    try:
-        spec = importlib.util.spec_from_file_location("test_app", "/tmp/src/test_app.py")
-        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        tests = [(n, f) for n, f in vars(mod).items() if n.startswith("test") and callable(f)]
-    except BaseException as e:
-        tests = []; report["test_file_error"] = repr(e)[:500]
-    report["tests"].update({name: "not run: only the first 25 tests of a file run" for name, _ in tests[25:]})
-    for name, fn in tests[:25]:
+def run():  # the results live in here, not in the module, so that one test cannot rewrite what another one got
+    up = start(); report = {"boots": up, "tests": {}, "app_output": output()}
+    if up and os.path.exists("/tmp/src/test_app.py"):
         try:
-            client.last = None
-            assert start(), "the app did not start again for this test"  # a fresh server and an empty database each time
-            signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("test took over 15s")))
-            signal.alarm(15); assert fn() is None, "a test must be a plain function that returns nothing"; report["tests"][name] = None
+            spec = importlib.util.spec_from_file_location("test_app", "/tmp/src/test_app.py")
+            mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+            tests = [(n, f) for n, f in vars(mod).items() if n.startswith("test") and callable(f)]
         except BaseException as e:
-            tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("test_app.py")]
-            where = f" at: {tb[-1].line}" if tb else ""
-            said = f" | the app's last answer: {client.last.status} {client.last.text[:200]!r}" if client.last else ""
-            report["tests"][name] = f"{type(e).__name__}: {e}{where}"[:400] + said
-        finally: signal.alarm(0)
-        if report["tests"][name] and "Traceback" in (tail := output()): report["app_output"] = tail
+            tests = []; report["test_file_error"] = repr(e)[:500]
+        report["tests"].update({name: "not run: only the first 25 tests of a file run" for name, _ in tests[25:]})
+        for name, fn in tests[:25]:
+            try:
+                client.last = None
+                assert start(), "the app did not start again for this test"  # a fresh server and an empty database each time
+                signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("test took over 15s")))
+                signal.alarm(15); assert fn() is None, "a test must be a plain function that returns nothing"; report["tests"][name] = None
+            except BaseException as e:
+                tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("test_app.py")]
+                where = f" at: {tb[-1].line}" if tb else ""
+                said = f" | the app's last answer: {client.last.status} {client.last.text[:200]!r}" if client.last else ""
+                report["tests"][name] = f"{type(e).__name__}: {e}{where}"[:400] + said
+            finally: signal.alarm(0)
+            if report["tests"][name] and "Traceback" in (tail := output()): report["app_output"] = tail
+    return report
+
+report = run()
 report_to.write(f"\n@@{KEY}@@" + json.dumps(report)); report_to.flush()
 '''
 

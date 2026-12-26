@@ -21,19 +21,24 @@ TOOLS = Path(os.environ.get("HUNT_TOOLS", "/nowhere")).resolve()  # a plain Pyth
 
 def lock(pile: Path, plain: bool) -> str:
     """Neither side can open the answer key or this repo. The plain one cannot open the owner's files either, or start another AI."""
+    chats = HOME / ".claude/projects"
+    temps, notes = [*Path("/private/var/folders").glob("*/*/T")], [*chats.glob("*/memory/project_headcount.md")]
+    for x in (pile, HERE, HOME, TOOLS, *temps, *notes):  # a quote in a path would end the rule early and could add one of its own
+        if set(str(x)) & set('"\\\n'):
+            sys.exit(f"no quotes, backslashes or line breaks in a path, please: {str(x)!r}")
     no = lambda what, paths: "".join(f'(deny {what} (subpath "{x}"))' for x in paths)
     rules = "(version 1)(allow default)" + no("file-read* file-write*", [HERE.parent, pile.parent.parent, "/private/tmp/claude-501/-Users-jeneidi-Desktop-agents"])
     # nobody reads old chats, not even the team's own from an earlier round. Memory stays, except the note on this very project
-    chats, own = HOME / ".claude/projects", "".join(c if c.isalnum() else "-" for c in str(pile))
+    own = "".join(c if c.isalnum() else "-" for c in str(pile))
     rules += no("file-read-data", [chats]) + f'(allow file-read-data (regex #"^{chats}/{own}"))(allow file-read-data (regex #"^{chats}/[^/]+/memory"))(allow file-read-data (literal "{chats}"))'
-    rules += no("file-read-data", [*chats.glob("*/memory/project_headcount.md"), HOME / "Documents/Obsidian Vault/AI Memory/project_headcount.md"])
+    rules += no("file-read-data", [*notes, HOME / "Documents/Obsidian Vault/AI Memory/project_headcount.md"])
     if plain:  # the whole home folder is shut, except the login and the folders the program keeps its own state in
         rules += no("file-read* file-read-data file-write* process-exec*", [HOME, "/usr/local/lib/node_modules", "/private/tmp/cc-socks", "/Applications/ChatGPT.app", "/Applications/Claude.app"])
         rules += f'(allow file-read-metadata (subpath "{HOME}"))'
         state = [HOME / x for x in ("Library/Keychains", ".claude/session-env", ".claude/shell-snapshots", ".claude/debug", ".claude/statsig", ".claude/todos", ".claude/cache")]
         rules += "".join(f'(allow file-read* file-read-data file-write* (subpath "{x}"))' for x in state) + f'(allow file-read* file-read-data file-write* (regex #"^{HOME}/\\.claude\\.json"))'
     # a temp folder of its own, so that no run can see what another one left behind
-    rules += no("file-read-data file-write*", ["/private/tmp", "/private/var/tmp", *Path("/private/var/folders").glob("*/*/T")])
+    rules += no("file-read-data file-write*", ["/private/tmp", "/private/var/tmp", *temps])
     rules += '(allow file-read* file-read-data file-write* (regex #"^/private/tmp/claude-[^/]+$"))'
     rules += f'(allow file-read* file-read-data file-write* (subpath "/private/tmp/claude-501/{own}"))'  # where the program keeps this run's own shell output
     return rules + f'(allow file-read* file-read-data file-write* (subpath "{pile.parent / 'tmp'}"))' + f'(allow file-read* file-read-data file-write* (subpath "{pile}"))(allow file-read-metadata (subpath "/private/tmp"))(allow file-read* file-read-data (subpath "{TOOLS}"))'

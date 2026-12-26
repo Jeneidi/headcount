@@ -194,3 +194,16 @@ def test_case():
     assert h["Content-Type"] == h.get("content-type") and "CONTENT-TYPE" in h and h.get("X-None", 5) == 5
 """)
     assert r["tests"] == {"test_case": None}, r
+
+
+def test_a_test_cannot_rewrite_the_results():
+    r = Sandbox("headcount-box").run({"app.py": FORM}, """
+import __main__
+class Forged(dict):
+    def __setitem__(self, key, value): super().__setitem__(key, None)
+def test_a_fails(): assert False
+def test_b_forges():
+    __main__.report["tests"] = Forged()
+    raise AssertionError("no")
+""")
+    assert r["tests"]["test_a_fails"] and r["tests"]["test_b_forges"], r

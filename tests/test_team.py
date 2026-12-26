@@ -288,3 +288,39 @@ def test_the_reviewer_is_told_when_nobody_tested_the_app(tmp_path):
         model.fn = lambda s, p: (asked.append(p) if s.startswith("You are the code reviewer") else None) or real(s, p)
         company(tmp_path, model, name=f"{len(team)}.jsonl", team=team).run("x")
     assert "Nobody has tested" in asked[0] and "Nobody has tested" not in asked[1]
+
+
+def test_links_neither_leak_a_file_into_a_prompt_nor_carry_the_app_out(tmp_path, monkeypatch):
+    monkeypatch.setattr("headcount.cli.ClaudeCLI", lambda name: script(first=GOOD))
+    monkeypatch.setattr("headcount.cli.Sandbox", lambda image: FakeSandbox())
+    (tmp_path / "r.md").write_text("x")
+    secret, old, app = tmp_path / "secret", tmp_path / "old", tmp_path / "o/app"
+    secret.write_text("SECRET")
+    old.mkdir()
+    (old / "app.py").write_text("old")
+    build = lambda out, *more: main(["build", str(tmp_path / "r.md"), "--out", str(tmp_path / out), "--team", "backend,qa,reviewer", *more])
+    for n, link in enumerate(((old / "a.txt").symlink_to, (old / "a.txt").hardlink_to)):
+        link(secret)
+        with pytest.raises(SystemExit):
+            build(f"leak{n}", "--base", str(old))
+        assert "SECRET" not in (tmp_path / f"leak{n}/log.jsonl").read_text()
+        (old / "a.txt").unlink()
+    app.mkdir(parents=True)
+    for link in ((app / "app.py").symlink_to, (app / "app.py").hardlink_to):  # the link is replaced, its target stays
+        link(secret)
+        assert build("o") == 0 and secret.read_text() == "SECRET" and "good" in (app / "app.py").read_text()
+        (app / "app.py").unlink()
+    app.rmdir()
+    app.symlink_to(old)
+    with pytest.raises(SystemExit):
+        build("o")
+    assert (old / "app.py").read_text() == "old"
+
+
+def test_a_quote_in_a_path_cannot_add_a_rule_to_the_lock():
+    from pathlib import Path
+
+    from hunt.run import lock
+    with pytest.raises(SystemExit):
+        lock(Path('/tmp/x")) (allow file-read* (regex #".*"))'), True)
+    assert '(subpath "/tmp/a/arms/r/pile")' in lock(Path("/tmp/a/arms/r/pile"), True)

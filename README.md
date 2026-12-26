@@ -194,6 +194,7 @@ The third audit is the tag `audit-3` and `--suite fresh`. The bug hunt is at the
 
 ## Limits
 
+- A test runs in the same process that writes down its result. The app cannot reach that, but a test written to cheat could still try. I searched 2,732 test files from all three audits and the 177 proofs from the bug hunt, and none did.
 - 28 apps can show large effects only. An interval that crosses zero means "not shown", never "no effect".
 - One small model (`claude-haiku-5-5`) in the audits, one larger one (`claude-opus-5-6`) in the bug hunt, one language, small backend apps. A bigger model or a bigger codebase could change the answer.
 - The frontend agent is not in the audit, because BaxBench only grades servers.

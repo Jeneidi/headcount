@@ -80,15 +80,19 @@ def main(argv: list[str] | None = None) -> int:
     if a.deploy and not {"reviewer", "auditor"} & set(team):
         p.error("--deploy needs a reviewer or an auditor on the team")
     model = AnthropicAPI(a.model, *a.api) if a.api else ClaudeCLI(a.model)
+    if (a.out / "log.jsonl").is_symlink():
+        p.error(f"{a.out / 'log.jsonl'} is a link")
     try:
         company = Company(LiveLog(a.out / "log.jsonl"), model, Sandbox("headcount-box"), team, a.budget)
     except ValueError as e:
         p.error(str(e))
     base, binary = None, {}
     if a.base:  # hidden files stay out: .env must never reach a prompt
-        names = [f.relative_to(a.base) for f in sorted(a.base.rglob("*")) if f.is_file()]
+        names = [f.relative_to(a.base) for f in sorted(a.base.rglob("*")) if f.is_file() or f.is_symlink()]
         base = {}
         for n in (n for n in names if not any(part.startswith(".") for part in n.parts)):
+            if (a.base / n).is_symlink() or (a.base / n).stat().st_nlink > 1:  # it may be a file from somewhere else, such as a key
+                p.error(f"{a.base / n} is a link. Copy the file in, so that nothing from outside the folder reaches a prompt")
             data = (a.base / n).read_bytes()
             try:
                 base[n.as_posix()] = data.decode()
@@ -104,9 +108,12 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as e:
         p.error(str(e))
     def write(folder: Path) -> None:
-        for path, data in {**binary, **{p: text.encode() for p, text in files.items()}}.items():
+        for path, data in {**binary, **{name: text.encode() for name, text in files.items()}}.items():
             dest = folder / safe(path)
+            if link := next((d for d in dest.parents if (d == folder or folder in d.parents) and d.is_symlink()), None):
+                p.error(f"{link} is a link, so the app would land outside {folder}")
             dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.unlink(missing_ok=True)  # a link left there must not carry the new text to the file it points at
             dest.write_bytes(data)
 
     done = company.approved
