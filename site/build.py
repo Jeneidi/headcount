@@ -70,9 +70,9 @@ def hunt() -> str:
               ("Round 3, added later", int(EXTRA["mean"]["crew"]), int(EXTRA["mean"]["plain, same money"]))]
     top = max(max(a, b) for _, a, b in rounds)
     guess = (rounds[0][1] + rounds[2][1]) // 2  # round 2 never finished: shown as the average of the other two, its official score stays 0
-    row = lambda name, n, cls, kind="real bugs": f'<li class="{cls}"><div>{name}</div><span><i style="--w:{100 * n / top:.1f}%"></i></span><strong>{"~" if kind == "average" else ""}{n}<small>{kind}</small></strong></li>'
+    row = lambda name, n, cls: f'<li class="{cls}"><div>{name}</div><span><i style="--w:{100 * n / top:.1f}%"></i></span><strong>{n}<small>real bugs</small></strong></li>'
     said = lambda a, b: f"the team found {a} real bugs, one agent found {b}" if a else f"my time limit cut the team off, so about {guess} is the average of its other two rounds. One agent found {b}"
-    team = lambda a: row("The team", a, "lead-bar") if a else row("The team", guess, "lead-bar", "average")
+    team = lambda a: row("The team", a, "lead-bar") if a else row("The team<small>average of rounds 1 and 3</small>", guess, "lead-bar")
     return "".join(f'<div class="round"><h4><b>{r}:</b> {said(a, b)}</h4><ul class="bars">{team(a)}{row("One agent", b, "")}</ul></div>' for r, a, b in rounds)
 
 
