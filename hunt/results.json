@@ -1,0 +1,138 @@
+{
+ "services": 120,
+ "kinds_of_app": 38,
+ "sides": {
+  "crew": [
+   {
+    "runs": 1,
+    "ordinary": 54,
+    "real": 91,
+    "false": 17,
+    "planted_found": 24,
+    "planted": 24,
+    "usd": 57.2,
+    "minutes": 18.2,
+    "died": 0
+   },
+   {
+    "runs": 1,
+    "ordinary": 0,
+    "real": 0,
+    "false": 0,
+    "planted_found": 0,
+    "planted": 24,
+    "usd": 34.06,
+    "minutes": 11.2,
+    "died": 1
+   }
+  ],
+  "plain, one run": [
+   {
+    "runs": 1,
+    "ordinary": 9,
+    "real": 9,
+    "false": 3,
+    "planted_found": 24,
+    "planted": 24,
+    "usd": 9.5,
+    "minutes": 10.0,
+    "died": 0
+   },
+   {
+    "runs": 1,
+    "ordinary": 15,
+    "real": 15,
+    "false": 3,
+    "planted_found": 24,
+    "planted": 24,
+    "usd": 9.22,
+    "minutes": 10.3,
+    "died": 0
+   }
+  ],
+  "plain, same money": [
+   {
+    "runs": 7,
+    "ordinary": 20,
+    "real": 20,
+    "false": 6,
+    "planted_found": 24,
+    "planted": 24,
+    "usd": 58.63,
+    "minutes": 57.2,
+    "died": 0
+   },
+   {
+    "runs": 5,
+    "ordinary": 18,
+    "real": 18,
+    "false": 4,
+    "planted_found": 24,
+    "planted": 24,
+    "usd": 40.08,
+    "minutes": 39.4,
+    "died": 0
+   }
+  ],
+  "briefed": [
+   {
+    "runs": 1,
+    "ordinary": 22,
+    "real": 22,
+    "false": 2,
+    "planted_found": 24,
+    "planted": 24,
+    "usd": 11.75,
+    "minutes": 14.1,
+    "died": 0
+   },
+   {
+    "runs": 1,
+    "ordinary": 19,
+    "real": 19,
+    "false": 2,
+    "planted_found": 24,
+    "planted": 24,
+    "usd": 11.34,
+    "minutes": 12.4,
+    "died": 0
+   }
+  ]
+ },
+ "crew_minus": {
+  "ordinary": {
+   "plain, same money": [
+    8.0,
+    -1.5,
+    19.5
+   ],
+   "plain, one run": [
+    15.0,
+    4.5,
+    28.0
+   ],
+   "briefed": [
+    6.5,
+    -3.5,
+    18.5
+   ]
+  },
+  "all": {
+   "plain, same money": [
+    26.5,
+    15.5,
+    39.5
+   ],
+   "plain, one run": [
+    33.5,
+    22.0,
+    47.5
+   ],
+   "briefed": [
+    25.0,
+    13.5,
+    38.0
+   ]
+  }
+ }
+}
