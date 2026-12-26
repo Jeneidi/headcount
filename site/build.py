@@ -72,7 +72,7 @@ def hunt() -> str:
     guess = (rounds[0][1] + rounds[2][1]) // 2  # round 2 never finished: shown as an estimate, its official score stays 0
     row = lambda name, n, cls, kind="real bugs": f'<li class="{cls}"><div>{name}</div><span><i style="--w:{100 * n / top:.1f}%"></i></span><strong>{"~" if kind == "estimate" else ""}{n}<small>{kind}</small></strong></li>'
     said = lambda a, b: f"the team found {a} real bugs, one agent found {b}" if a else f"my time limit cut the team off, so about {guess} is my estimate, the average of its other two rounds. One agent found {b}"
-    team = lambda a: row("The team", a, "lead-bar") if a else row("The team", guess, "lead-bar guess", "estimate")
+    team = lambda a: row("The team", a, "lead-bar") if a else row("The team", guess, "lead-bar", "estimate")
     return "".join(f'<div class="round"><h4><b>{r}:</b> {said(a, b)}</h4><ul class="bars">{team(a)}{row("One agent", b, "")}</ul></div>' for r, a, b in rounds)
 
 

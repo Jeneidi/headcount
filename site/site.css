@@ -83,4 +83,3 @@ dialog pre { padding: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; fo
 .band .prose + .h3 { margin-top: clamp(3rem, 5vw, 4.5rem); }
 @media (max-width: 379px) { .desks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .round + .prose { margin-top: 1.75rem; }
-.guess span i { background: repeating-linear-gradient(135deg, var(--ink) 0 4px, transparent 4px 12px); border: 2px solid var(--ink); }
